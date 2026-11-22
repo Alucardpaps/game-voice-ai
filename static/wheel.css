@@ -1,0 +1,281 @@
+/* GameVoice AI — Eylem Çarkı
+   Pencere masaüstü tarafında daire şeklinde kırpılır (SetWindowRgn), bu yüzden
+   çark pencereyi tam doldurur ve köşelerde kare arka plan görünmez. */
+
+:root {
+    --ink: #e8edf5;
+    --ink-dim: #8b97a8;
+    --ink-faint: #566173;
+    --line: rgba(255, 255, 255, 0.07);
+    --accent: #22d3ee;
+    --danger: #ff4d6d;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
+html, body.wheel-body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #070a10;
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    color: var(--ink);
+}
+
+.wheel {
+    position: relative;
+    width: 100vmin;
+    height: 100vmin;
+    margin: 0 auto;
+    animation: pop 0.14s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+@keyframes pop {
+    from { transform: scale(0.86); opacity: 0; }
+    to   { transform: scale(1);    opacity: 1; }
+}
+
+.wheel-svg { width: 100%; height: 100%; display: block; }
+
+.rim { fill: none; stroke: rgba(34, 211, 238, 0.35); stroke-width: 1.5; }
+.tick-ring { fill: none; stroke: rgba(255, 255, 255, 0.05); stroke-width: 1; stroke-dasharray: 2 10; }
+
+/* Dilimler */
+.sector { cursor: pointer; }
+.sector .shape {
+    fill: rgba(255, 255, 255, 0.025);
+    stroke: rgba(255, 255, 255, 0.06);
+    stroke-width: 1;
+    transition: fill 0.1s ease, stroke 0.1s ease;
+}
+.sector .edge {
+    fill: none;
+    stroke: var(--c);
+    stroke-width: 4;
+    stroke-linecap: round;
+    opacity: 0.45;
+    transition: opacity 0.1s ease, stroke-width 0.1s ease;
+}
+.sector .icon {
+    fill: none;
+    stroke: var(--c);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: transform 0.1s ease;
+}
+.sector .icon { color: var(--c); }
+.sector .label {
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: 0.6px;
+    fill: var(--ink);
+    text-anchor: middle;
+}
+.sector .sub {
+    font-size: 10.5px;
+    font-weight: 600;
+    fill: var(--ink-dim);
+    text-anchor: middle;
+}
+.sector .num {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 12px;
+    fill: var(--ink-faint);
+    text-anchor: middle;
+}
+
+.sector.active .shape { fill: color-mix(in srgb, var(--c) 18%, transparent); stroke: color-mix(in srgb, var(--c) 55%, transparent); }
+.sector.active .edge { opacity: 1; stroke-width: 6; filter: drop-shadow(0 0 6px var(--c)); }
+.sector.active .label { fill: #fff; }
+.sector.active .sub { fill: color-mix(in srgb, var(--c) 70%, white); }
+.sector.active .num { fill: var(--c); }
+.sector.fired .shape { fill: color-mix(in srgb, var(--c) 40%, transparent); }
+
+/* Merkez */
+.hub {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 37%;
+    height: 37%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: radial-gradient(circle at 50% 35%, #151c2b, #090d15 75%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.7), 0 0 0 6px rgba(7, 10, 16, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px;
+    cursor: pointer;
+    transition: border-color 0.12s ease;
+}
+.hub:hover { border-color: rgba(255, 77, 109, 0.5); }
+
+.hub-ring {
+    position: absolute;
+    inset: 6px;
+    border-radius: 50%;
+    border: 1px dashed rgba(34, 211, 238, 0.18);
+    animation: spin 18s linear infinite;
+    pointer-events: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.hub-key {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    color: var(--hub-c, var(--accent));
+    border: 1px solid color-mix(in srgb, var(--hub-c, var(--accent)) 45%, transparent);
+    background: color-mix(in srgb, var(--hub-c, var(--accent)) 10%, transparent);
+    border-radius: 6px;
+    padding: 1px 8px;
+    margin-bottom: 6px;
+}
+.hub-title {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 21px;
+    letter-spacing: 1px;
+    line-height: 1.05;
+    color: #fff;
+    text-transform: uppercase;
+}
+.hub-desc {
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ink-dim);
+    margin-top: 5px;
+    min-height: 31px;
+}
+
+.hub-radar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 9px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-dim);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.radar-dot { width: 7px; height: 7px; border-radius: 50%; background: #3b4556; flex-shrink: 0; }
+.hub-radar.hot { color: #ffd0d8; background: rgba(255, 77, 109, 0.14); border-color: rgba(255, 77, 109, 0.45); }
+.hub-radar.hot .radar-dot { background: var(--danger); box-shadow: 0 0 8px var(--danger); animation: blink 0.9s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.35; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .wheel, .hub-ring, .hub-radar.hot .radar-dot { animation: none; }
+}
+
+/* Kare panel köşeleri (pencere Windows'ta daireye kırpılamıyor; köşeler işlevsel ipucu) */
+html, body.wheel-body {
+    background:
+        radial-gradient(circle at 50% 50%, #0b0f18 0%, #070a10 72%),
+        #070a10;
+}
+.corner {
+    position: fixed;
+    font: 600 10px 'Inter', 'Segoe UI', sans-serif;
+    color: var(--ink-faint);
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+}
+.corner b { font-family: 'Rajdhani', sans-serif; font-size: 12px; letter-spacing: 1.2px; color: var(--ink-dim); }
+.corner kbd {
+    font: 700 9.5px 'Rajdhani', sans-serif;
+    letter-spacing: 0.6px;
+    color: var(--ink-dim);
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 4px;
+    padding: 0 5px;
+}
+.corner.tl { top: 12px; left: 14px; }
+.corner.tr { top: 12px; right: 14px; }
+.corner.bl { bottom: 12px; left: 14px; }
+.corner.br { bottom: 12px; right: 14px; }
+
+/* --- Sayfalar (TAKTİK / DALAŞ) --- */
+.pages {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    margin-bottom: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--line);
+    position: relative;
+    z-index: 1;
+}
+.page-pill {
+    font: 700 10px 'Rajdhani', 'Segoe UI', sans-serif;
+    letter-spacing: 1px;
+    color: var(--ink-faint);
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    padding: 2px 9px;
+    cursor: pointer;
+}
+.page-pill:hover { color: var(--ink); }
+.page-pill.on { color: #071018; background: var(--accent); }
+.wheel[data-page="banter"] .page-pill.on { background: var(--danger); color: #fff; }
+.wheel[data-page="banter"] .rim { stroke: rgba(255, 77, 109, 0.4); }
+
+.wheel.flip .wheel-svg { animation: flip 0.16s ease-out both; }
+@keyframes flip {
+    from { transform: rotate(-12deg) scale(0.96); opacity: 0.4; }
+    to   { transform: none; opacity: 1; }
+}
+
+/* --- Canlı durum satırı --- */
+.hub-status {
+    margin-top: 6px;
+    font: 700 11px 'Rajdhani', 'Segoe UI', sans-serif;
+    letter-spacing: 0.6px;
+    color: var(--ink-dim);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.hub-status.bomb { color: #fde68a; }
+.hub-desc b { color: var(--ink); font-weight: 700; }
+
+/* Moda göre anlamsız dilim: soluk ama tıklanabilir */
+.sector.dim .shape { fill: rgba(255, 255, 255, 0.01); }
+.sector.dim .edge { opacity: 0.12; }
+.sector.dim .icon, .sector.dim .label, .sector.dim .sub { opacity: 0.35; }
+.sector.dim.active .icon, .sector.dim.active .label, .sector.dim.active .sub { opacity: 0.7; }
+
+/* Bomba 10 sn altı */
+.sector.urgent .shape { animation: urgent 0.7s ease-in-out infinite; }
+.sector.urgent .sub { fill: #fde68a; }
+@keyframes urgent { 50% { fill: color-mix(in srgb, var(--c) 28%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .wheel.flip .wheel-svg, .sector.urgent .shape { animation: none; }
+}
+
+/* Merkez sıkışmasın: boştayken tuş rozeti gizli, radar hapı dairenin içinde kalır */
+.hub-key:empty { display: none; }
+.hub-radar { max-width: 76%; margin-top: 7px; }
+.hub-desc { min-height: 0; }

@@ -1,0 +1,570 @@
+import os
+import asyncio
+from pathlib import Path
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, ConfigDict
+from typing import Optional, Any
+
+from config import load_config, save_config, mask_secret
+from bot_service import bot_service, SOUNDBOARD_PHRASES
+from audio_engine import AudioEngine
+
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    loop = asyncio.get_running_loop()
+    bot_service.set_loop(loop)
+    bot_service.start_hotkey()
+    try:
+        AudioEngine.ensure_audio_routing(persist=True)
+    except Exception as e:
+        print(f"[!] Ses yönlendirmesi ayarlanamadı: {e}")
+    yield
+    bot_service.shutdown()
+
+app = FastAPI(title="GameVoice AI API", lifespan=lifespan)
+
+from paths import resource_dir
+BASE_DIR = resource_dir()
+STATIC_DIR = BASE_DIR / "static"
+
+class ConfigModel(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    gemini_api_key: Optional[str] = None
+    xai_api_key: Optional[str] = None
+    ai_provider: Optional[str] = None
+    xai_model: Optional[str] = None
+    selected_persona: Optional[str] = None
+    custom_persona_prompt: Optional[str] = None
+    tts_voice: Optional[str] = None
+    tts_rate: Optional[str] = None
+    tts_pitch: Optional[str] = None
+    input_device_index: Optional[int] = None
+    output_device_index: Optional[int] = None
+    output_device_name: Optional[str] = None
+    headset_device_index: Optional[int] = None
+    headset_device_name: Optional[str] = None
+    mirror_to_headset: Optional[bool] = None
+    hotkey: Optional[str] = None
+    listen_mode: Optional[str] = None
+    game_chat_key: Optional[str] = None
+    type_hotkey: Optional[str] = None
+    auto_mic_enabled: Optional[bool] = None
+    game_ptt_key: Optional[str] = None
+    text_output_enabled: Optional[bool] = None
+    voice_playback_enabled: Optional[bool] = None
+    ai_macro_keys_enabled: Optional[bool] = None
+    ai_language: Optional[str] = None
+    active_game: Optional[str] = None
+    auto_switch_game: Optional[bool] = None
+    hud_enabled: Optional[bool] = None
+    hud_click_through: Optional[bool] = None
+    enemy_banter_enabled: Optional[bool] = None
+    kill_taunt_enabled: Optional[bool] = None
+    banter_spice: Optional[str] = None
+    info_noise: Optional[str] = None
+    radar_auto_callouts: Optional[bool] = None
+
+class SpeakModel(BaseModel):
+    text: str
+
+class SoundboardModel(BaseModel):
+    key: str
+
+class TypeChatModel(BaseModel):
+    text: Optional[str] = None
+    category: Optional[str] = None
+
+@app.get("/api/devices")
+async def get_devices():
+    AudioEngine.ensure_audio_routing(persist=True)
+    return AudioEngine.get_audio_devices()
+
+def _public_config(cfg: dict) -> dict:
+    display = cfg.copy()
+    display["gemini_api_key_masked"] = mask_secret(display.pop("gemini_api_key", "") or "")
+    display["xai_api_key_masked"] = mask_secret(display.pop("xai_api_key", "") or "")
+    display["ai_provider_active"] = bot_service.brain.active_provider()
+    return display
+
+
+@app.get("/api/config")
+async def get_config():
+    return _public_config(load_config())
+
+@app.post("/api/config")
+async def update_config(model: ConfigModel):
+    updates = model.model_dump(exclude_unset=True)
+    for secret in ("gemini_api_key", "xai_api_key"):
+        if updates.get(secret) == "":
+            updates.pop(secret)
+
+    try:
+        import sounddevice as sd
+
+        if "output_device_index" in updates:
+            idx = updates.get("output_device_index")
+            if idx is None:
+                updates["output_device_name"] = None
+            else:
+                updates["output_device_name"] = sd.query_devices(int(idx))["name"]
+        if "headset_device_index" in updates:
+            idx = updates.get("headset_device_index")
+            if idx is None:
+                updates["headset_device_name"] = None
+            else:
+                updates["headset_device_name"] = sd.query_devices(int(idx))["name"]
+    except Exception as e:
+        print(f"[!] Aygıt adı kaydedilemedi: {e}")
+
+    saved = save_config(updates)
+
+    if any(k in updates for k in ("gemini_api_key", "xai_api_key", "ai_provider", "selected_persona", "xai_model")):
+        bot_service.brain.reload_client()
+    if any(k in updates for k in ("hotkey", "listen_mode", "type_hotkey", "text_toggle_hotkey", "language_toggle_hotkey", "voice_toggle_hotkey", "ai_macro_keys_enabled")):
+        bot_service.hotkey.reload()
+    if "auto_mic_enabled" in updates:
+        bot_service.auto_mic_enabled = bool(updates["auto_mic_enabled"])
+    if "text_output_enabled" in updates:
+        bot_service.text_enabled = bool(updates["text_output_enabled"])
+    if "voice_playback_enabled" in updates:
+        bot_service.voice_enabled = bool(updates["voice_playback_enabled"])
+    if "ai_language" in updates:
+        new_lang = str(updates["ai_language"]).lower()
+        bot_service.brain.clear_history()
+        # Eğer kullanıcı manuel bir ses seçmediyse ve dinamik/persona modda değilse varsayılan sesi dile göre ayarla
+        if "tts_voice" not in updates:
+            cur_voice = str(saved.get("tts_voice", "dynamic") or "dynamic").strip()
+            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto"):
+                voice_map = {"tr": "dynamic", "en": "en-US-ChristopherNeural", "ru": "ru-RU-DmitryNeural"}
+                auto_voice = voice_map.get(new_lang, "dynamic")
+                saved["tts_voice"] = auto_voice
+                save_config({"tts_voice": auto_voice})
+        bot_service._sync_cs2_cfgs()
+        bot_service._broadcast({"type": "language_changed", "language": new_lang, "voice": saved.get("tts_voice")})
+
+    return {"status": "success", "config": _public_config(saved)}
+
+@app.get("/api/history")
+async def get_history():
+    return {"history": bot_service.chat_history}
+
+@app.post("/api/clear_history")
+async def clear_history():
+    bot_service.chat_history.clear()
+    bot_service.brain.clear_history()
+    bot_service._broadcast({"type": "clear_history"})
+    return {"status": "success"}
+
+@app.post("/api/speak")
+async def speak(model: SpeakModel):
+    if not model.text.strip():
+        raise HTTPException(status_code=400, detail="Metin boş olamaz")
+    asyncio.create_task(bot_service.speak_phrase(model.text.strip()))
+    return {"status": "success"}
+
+@app.post("/api/soundboard")
+async def soundboard(model: SoundboardModel):
+    from game_profiles import get_profile, soundboard_for
+    profile_phrases = soundboard_for(get_profile(), "tr")
+    if model.key not in SOUNDBOARD_PHRASES and model.key not in profile_phrases:
+        raise HTTPException(status_code=404, detail="Ses efekti bulunamadı")
+    asyncio.create_task(bot_service.play_soundboard(model.key))
+    return {"status": "success"}
+
+@app.post("/api/listen/start")
+async def listen_start():
+    await bot_service.start_listening()
+    return {"status": "success", "state": bot_service.audio.state}
+
+@app.post("/api/listen/stop")
+async def listen_stop():
+    asyncio.create_task(bot_service.stop_and_process())
+    return {"status": "success"}
+
+@app.post("/api/test_voice")
+async def test_voice():
+    cfg = load_config()
+    persona = cfg.get("selected_persona", "troll")
+    lang = cfg.get("ai_language", "tr").lower()
+    if lang == "ru":
+        test_phrase = "Проверка звука. Тебя отлично слышно в игре и в наушниках."
+    elif persona == "grok" or lang == "en":
+        test_phrase = "Testing audio. Did you buy your hands on Wish, or is missing every shot your personal signature?"
+    else:
+        test_phrase = "Merhaba! Sesim sanal mikrofon üzerinden oyuna ve kulaklığınıza net olarak aktarılıyor."
+    asyncio.create_task(bot_service.speak_phrase(test_phrase, also_type=False))
+    return {"status": "success", "text": test_phrase}
+
+@app.get("/api/tts")
+async def get_tts(text: str, voice: Optional[str] = None):
+    import edge_tts
+    
+    if not text.strip():
+        raise HTTPException(status_code=400, detail="Metin boş olamaz")
+        
+    cfg = load_config()
+    lang = cfg.get("ai_language", "tr").lower()
+    if lang == "ru":
+        default_voice = "ru-RU-DmitryNeural"
+    elif lang == "en":
+        default_voice = "en-US-ChristopherNeural"
+    else:
+        default_voice = "tr-TR-AhmetNeural"
+    selected_voice = (voice or cfg.get("tts_voice") or default_voice).strip()
+    rate = cfg.get("tts_rate", "+10%")
+    pitch = cfg.get("tts_pitch", "+0Hz")
+    if selected_voice.lower() in ("dynamic", "random", "multi", "persona", "auto"):
+        _, selected_voice, _, rate, pitch = bot_service.audio._tts_voice_and_lang()
+    elif selected_voice.startswith("xai:") or selected_voice.lower() in ("eve", "ara", "leo", "rex", "sal", "mia"):
+        selected_voice = default_voice
+    
+    communicate = edge_tts.Communicate(text, selected_voice, rate=rate, pitch=pitch)
+    audio_bytes = bytearray()
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_bytes.extend(chunk["data"])
+            
+    return Response(content=bytes(audio_bytes), media_type="audio/mpeg")
+
+@app.post("/api/auto_mode/toggle")
+async def toggle_auto_mode():
+    enabled = bot_service.toggle_auto_mode()
+    return {"status": "success", "auto_mode": enabled}
+
+@app.get("/api/auto_mode")
+async def get_auto_mode():
+    return {"auto_mode": bot_service.auto_mode}
+
+@app.post("/api/gsi")
+@app.post("/gsi")
+async def gsi_endpoint(request: Request):
+    """CS2 oyun içi Game State Integration verilerini yakalar."""
+    try:
+        data = await request.json()
+        await bot_service.tracker.process_gsi_payload(data)
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "error", "message": str(e)}
+
+@app.get("/api/radar/status")
+async def radar_status_endpoint():
+    """Radar tarayıcısının güncel durumunu, CS2 pencere ve kalibrasyon bilgilerini döndürür."""
+    from cs2_radar_scanner import radar_scanner
+    from config import load_config
+    cfg = load_config()
+    rect = radar_scanner.get_cs2_client_rect()
+    last = radar_scanner.last_result or {}
+    geom = None
+    if rect:
+        geom = radar_scanner.radar_geometry(rect[3], rect[2])
+    return {
+        "status": "success",
+        "cs2_open": rect is not None,
+        "client_rect": rect,
+        "radar_geometry": geom,
+        "radar_enabled": cfg.get("radar_enabled", True),
+        "radar_auto_callouts": cfg.get("radar_auto_callouts", True),
+        "radar_voice_callouts": cfg.get("radar_voice_callouts", False),
+        "last_scan": last,
+        "last_error": radar_scanner.last_error,
+    }
+
+@app.get("/api/radar/debug")
+async def radar_debug_endpoint():
+    """Radar kalibrasyonu: CS2 açıkken çağır -> radar_debug.png (sarı kare = radar tahmini,
+    mavi daire = merkez/sen, yeşil = algılanan kırmızı düşman pikselleri)."""
+    import asyncio
+    from paths import app_dir
+    from cs2_radar_scanner import radar_scanner
+    from config import load_config
+    t = bot_service.tracker
+    out = str(app_dir() / "radar_debug.png")
+    lang = (load_config().get("ai_language") or "tr").lower()
+    return await asyncio.to_thread(
+        radar_scanner.save_debug_snapshot,
+        out,
+        map_name=t.last_gsi_state.get("map", ""),
+        player_pos=t.my_last_position,
+        player_forward=t.my_forward,
+        lang=lang,
+    )
+
+@app.get("/api/funny_texts")
+async def get_funny_texts_endpoint():
+    from chat_typer import get_all_funny_texts
+    return get_all_funny_texts()
+
+class AIMacroModel(BaseModel):
+    action: Optional[str] = None
+    category: Optional[str] = None
+
+    def get_action(self) -> str:
+        return (self.action or self.category or "reply").strip()
+
+class CS2InfoModel(BaseModel):
+    kind: str = "enemy"  # enemy, rotate, clear, status, eco, bomb
+
+@app.post("/api/cs2/info")
+async def trigger_cs2_info_endpoint(model: CS2InfoModel):
+    callout = await bot_service.trigger_cs2_info(model.kind)
+    return {"status": "success", "kind": model.kind, "callout": callout}
+
+@app.post("/api/ai_macro/trigger")
+async def trigger_ai_macro_endpoint(model: AIMacroModel):
+    act = model.get_action()
+    reply = await bot_service.trigger_ai_macro(act, from_web=True)
+    return {"status": "success", "action": act, "reply": reply}
+
+@app.post("/api/ai_macro/toggle")
+async def toggle_ai_macro_endpoint():
+    cfg = load_config()
+    enabled = not bool(cfg.get("ai_macro_keys_enabled", True))
+    save_config({"ai_macro_keys_enabled": enabled})
+    bot_service.hotkey.reload()
+    return {"status": "success", "enabled": enabled}
+
+@app.post("/api/text_output/toggle")
+async def toggle_text_output_endpoint():
+    enabled = await bot_service.toggle_text_output()
+    return {"status": "success", "text_output_enabled": enabled}
+
+@app.get("/api/text_output/status")
+async def get_text_output_status():
+    return {"text_output_enabled": bot_service.text_enabled}
+
+@app.get("/api/ai_macro/status")
+async def get_ai_macro_status():
+    cfg = load_config()
+    return {
+        "enabled": True,
+        "text_output_enabled": bot_service.text_enabled,
+        "voice_playback_enabled": bot_service.voice_enabled,
+        "language": cfg.get("ai_language", "tr")
+    }
+
+class LanguageModel(BaseModel):
+    language: str  # "tr" or "en"
+
+@app.post("/api/language/set")
+async def set_language_endpoint(model: LanguageModel):
+    new_lang = await bot_service.toggle_language(target_lang=model.language)
+    return {"status": "success", "language": new_lang}
+
+@app.post("/api/language/toggle")
+async def toggle_language_endpoint():
+    new_lang = await bot_service.toggle_language()
+    return {"status": "success", "language": new_lang}
+
+@app.post("/api/voice_playback/toggle")
+async def toggle_voice_playback_endpoint():
+    enabled = await bot_service.toggle_voice_playback()
+    return {"status": "success", "voice_playback_enabled": enabled}
+
+@app.get("/api/voice_playback/status")
+async def get_voice_playback_status():
+    return {"voice_playback_enabled": bot_service.voice_enabled}
+
+@app.post("/api/auto_mic/toggle")
+async def toggle_auto_mic_endpoint():
+    enabled = await bot_service.toggle_auto_mic()
+    return {"status": "success", "auto_mic_enabled": enabled}
+
+@app.get("/api/auto_mic/status")
+async def get_auto_mic_status():
+    return {"auto_mic_enabled": bot_service.auto_mic_enabled}
+
+@app.post("/api/type_chat")
+async def type_chat_endpoint(model: TypeChatModel):
+    from chat_typer import type_text_into_game, get_random_funny_text
+    cfg = load_config()
+    chat_key = cfg.get("game_chat_key", "y")
+    text = model.text or get_random_funny_text(model.category)
+    if bot_service.text_enabled:
+        type_text_into_game(text, chat_key=chat_key, auto_enter=True)
+    return {"status": "success", "typed_text": text}
+
+@app.post("/api/type_chat/generate")
+async def type_chat_generate_endpoint():
+    from chat_typer import generate_funny_text_with_ai, type_text_into_game
+    cfg = load_config()
+    chat_key = cfg.get("game_chat_key", "y")
+    text = await generate_funny_text_with_ai(bot_service.brain)
+    if bot_service.text_enabled:
+        type_text_into_game(text, chat_key=chat_key, auto_enter=True)
+    return {"status": "success", "typed_text": text}
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    bot_service.ws_clients.append(websocket)
+    
+    cfg = load_config()
+    # İlk bağlantıda mevcut durumu gönder
+    await websocket.send_json({
+        "type": "init",
+        "state": bot_service.audio.state,
+        "auto_mode": bot_service.auto_mode,
+        "text_output_enabled": bot_service.text_enabled,
+        "voice_playback_enabled": bot_service.voice_enabled,
+        "auto_mic_enabled": bot_service.auto_mic_enabled,
+        "game_ptt_key": cfg.get("game_ptt_key", "v"),
+        "ai_macro_enabled": bool(cfg.get("ai_macro_keys_enabled", True)),
+        "language": cfg.get("ai_language", "tr"),
+        "provider": bot_service.brain.active_provider(),
+        "history": bot_service.chat_history,
+        "game": _active_game_public(),
+        "telemetry": bot_service.tracker.last_gsi_state,
+        "hud_click_through": bool(cfg.get("hud_click_through", True)),
+        "hud_enabled": bool(cfg.get("hud_enabled", True)),
+    })
+    
+    try:
+        while True:
+            data = await websocket.receive_text()
+            if data in ("ping", '{"type":"ping"}'):
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        if websocket in bot_service.ws_clients:
+            bot_service.ws_clients.remove(websocket)
+    except Exception:
+        if websocket in bot_service.ws_clients:
+            bot_service.ws_clients.remove(websocket)
+
+# Statik web dosyaları
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+@app.get("/")
+async def index():
+    index_file = STATIC_DIR / "index.html"
+    if index_file.exists():
+        return FileResponse(str(index_file))
+    return JSONResponse({"message": "Web arayüzü dosyaları hazırlanıyor..."})
+
+@app.get("/hud")
+async def hud_page():
+    hud_file = STATIC_DIR / "hud.html"
+    if hud_file.exists():
+        return FileResponse(str(hud_file))
+    return JSONResponse({"message": "HUD yok"})
+
+@app.get("/wheel")
+async def wheel_page():
+    wheel_file = STATIC_DIR / "wheel.html"
+    if wheel_file.exists():
+        return FileResponse(str(wheel_file))
+    return JSONResponse({"message": "Action Wheel yok"})
+
+@app.post("/api/wheel/toggle")
+async def api_wheel_toggle():
+    from action_wheel_bridge import action_wheel_bridge
+    action_wheel_bridge.toggle()
+    return {"status": "success", "visible": action_wheel_bridge.visible}
+
+@app.post("/api/wheel/show")
+async def api_wheel_show():
+    from action_wheel_bridge import action_wheel_bridge
+    action_wheel_bridge.show()
+    return {"status": "success", "visible": True}
+
+@app.post("/api/wheel/hide")
+async def api_wheel_hide():
+    from action_wheel_bridge import action_wheel_bridge
+    action_wheel_bridge.hide()
+    return {"status": "success", "visible": False}
+
+@app.api_route("/api/trigger-info", methods=["GET", "POST"])
+async def api_trigger_info(kind: str = "enemy", source: str = "panel"):
+    callout = await bot_service.tracker.trigger_tactical_info(kind=kind, source=source)
+    return {"status": "success", "kind": kind, "callout": callout}
+
+@app.post("/api/banter")
+async def api_banter(kind: str = "killer"):
+    """Eylem çarkı DALAŞ sayfası: killer (intikam), score (skor lafı), gg."""
+    reply = await bot_service.tracker.trigger_banter(kind)
+    return {"status": "success" if reply else "skipped", "kind": kind, "reply": reply}
+
+@app.post("/api/macro")
+async def api_macro_alias(model: AIMacroModel):
+    act = model.get_action()
+    reply = await bot_service.trigger_ai_macro(act, from_web=True)
+    return {"status": "success", "action": act, "reply": reply}
+
+
+def _active_game_public() -> dict:
+    from game_detector import snapshot
+    snap = snapshot()
+    return snap.get("active") or {}
+
+
+@app.get("/api/games")
+async def api_games():
+    from game_detector import snapshot
+    return snapshot()
+
+
+class GameSelectModel(BaseModel):
+    id: str
+
+
+@app.post("/api/games/select")
+async def api_select_game(model: GameSelectModel):
+    game = bot_service.apply_game(model.id)
+    return {"status": "success", "game": game}
+
+
+@app.get("/api/soundboard")
+async def api_soundboard():
+    from game_profiles import get_profile, soundboard_for
+    cfg = load_config()
+    profile = get_profile()
+    lang = cfg.get("ai_language", "tr").lower()
+    return {
+        "game": profile.id,
+        "labels": profile.soundboard_labels,
+        "phrases": soundboard_for(profile, lang),
+    }
+
+
+@app.post("/api/hud/toggle")
+async def api_hud_toggle():
+    from hud_bridge import hud_bridge
+    if hud_bridge.toggle:
+        hud_bridge.toggle()
+    return {"status": "success", "visible": hud_bridge.visible}
+
+
+@app.post("/api/hud/click_through")
+async def api_hud_click_through():
+    from hud_bridge import hud_bridge
+    enabled = hud_bridge.click_through
+    if hud_bridge.toggle_click_through:
+        enabled = hud_bridge.toggle_click_through()
+    bot_service._broadcast({"type": "hud_click_through", "enabled": enabled})
+    return {"status": "success", "enabled": enabled}
+
+@app.get("/api/status")
+async def get_status():
+    cfg = load_config()
+    return {
+        "state": bot_service.audio.state,
+        "provider": bot_service.brain.active_provider(),
+        "auto_mode": bot_service.auto_mode,
+        "voice_playback_enabled": bot_service.voice_enabled,
+        "text_output_enabled": bot_service.text_enabled,
+        "auto_mic_enabled": bot_service.auto_mic_enabled,
+        "language": cfg.get("ai_language", "tr"),
+        "persona": cfg.get("selected_persona", "troll"),
+        "game": cfg.get("active_game", "generic"),
+        "hud_enabled": bool(cfg.get("hud_enabled", True)),
+    }
+
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(load_config().get("web_port") or 8000)
+    uvicorn.run(app, host="127.0.0.1", port=port)

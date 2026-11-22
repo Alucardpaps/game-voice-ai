@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+.backup_orig/
+radar_debug.png
+tts_cache/
+
+# Yerel ayarlar (API anahtarı içerir) — varsayılanlar config.py'de
+config.json
+.claude/settings.local.json
+
+# Derlenmiş exe çıktısı ve üçüncü taraf sürücü paketi
+EXE/
+vbcable/
+*.lnk

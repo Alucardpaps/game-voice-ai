@@ -1,0 +1,105 @@
+import os
+import json
+from typing import Any, Dict
+from paths import app_dir
+
+CONFIG_FILE = app_dir() / "config.json"
+
+DEFAULT_CONFIG: Dict[str, Any] = {
+    "gemini_api_key": os.getenv("GEMINI_API_KEY", ""),
+    "xai_api_key": os.getenv("XAI_API_KEY", ""),
+    "ai_provider": "auto",  # auto | xai | gemini | offline
+    "xai_model": "grok-4.6",
+    "selected_persona": "troll",
+    "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
+    "tts_voice": "tr-TR-AhmetNeural",
+    "tts_rate": "+10%",
+    "tts_pitch": "+0Hz",
+    "input_device_index": None,
+    "output_device_index": None,
+    "output_device_name": None,
+    "mirror_to_headset": True,
+    "headset_device_index": None,
+    "headset_device_name": None,
+    "hotkey": "caps_lock",
+    "listen_mode": "toggle",
+    "type_hotkey": "f9",
+    "game_chat_key": "y",
+    "ai_macro_keys_enabled": True,
+    "text_output_enabled": True,
+    "text_toggle_hotkey": "f8",
+    "voice_playback_enabled": True,
+    "voice_toggle_hotkey": "f6",
+    "auto_mic_enabled": True,
+    "game_ptt_key": "v",
+    "language_toggle_hotkey": "f7",
+    "ai_language": "tr",
+    "web_port": 8000,
+    "active_game": "generic",
+    "auto_switch_game": True,
+    "hud_enabled": True,
+    "hud_click_through": True,
+    "hud_toggle_hotkey": "f4",
+    "hud_interact_hotkey": "f10",
+    # --- Radar / info ayarları ---
+    "radar_enabled": True,            # radar ekran taraması
+    "radar_auto_callouts": True,      # radarda kırmızı düşman görünce takım sohbetine yaz
+    "radar_voice_callouts": False,    # radar infosunu mikrofondan da söyle
+    "radar_callout_cooldown": 12.0,   # aynı bölge kaç sn sonra tekrar yazılabilir
+    "radar_min_gap": 3.5,             # iki radar mesajı arası en az sn
+    "radar_box": None,                # [sol, üst, kenar] px — radar yeri farklıysa elle ayarla
+    "radar_zoom_mult": 1.0,           # mesafe/konum kayıyorsa ince ayar (0.6 - 1.6)
+    "info_noise": "minimal",          # minimal | normal | all
+    "absurd_tails": True,             # info sonuna kısa absürt espri
+    "absurd_tail_chance": 0.35,
+    # --- Ses / yazı ---
+    "output_mode": "smart",           # smart: info yazılır, tepki söylenir (ikisi birden değil) | both
+    "tts_prewarm": True,              # hazır cümleleri önceden seslendir (gecikmesiz)
+    "enemy_banter_enabled": True,     # karşı takım / all chat ile dalaşma
+    "kill_taunt_enabled": True,       # kill sonrası all chat'e laf sokma (sıklık oyun moduna göre)
+    "banter_spice": "normal",         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
+}
+
+_cache: Dict[str, Any] = {"mtime": None, "data": None}
+
+
+def load_config() -> Dict[str, Any]:
+    """Diskteki config.json (değişmediyse önbellekten; radar thread saniyede birçok kez çağırır)."""
+    config = DEFAULT_CONFIG.copy()
+    try:
+        mtime = CONFIG_FILE.stat().st_mtime if CONFIG_FILE.exists() else None
+    except Exception:
+        mtime = None
+    if mtime is not None and _cache["mtime"] == mtime and _cache["data"] is not None:
+        config.update(_cache["data"])
+    elif CONFIG_FILE.exists():
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                config.update(saved)
+                _cache["mtime"], _cache["data"] = mtime, saved
+        except Exception as e:
+            print(f"Ayar dosyası yüklenirken hata oluştu: {e}")
+    if os.getenv("GEMINI_API_KEY"):
+        config["gemini_api_key"] = os.getenv("GEMINI_API_KEY")
+    if os.getenv("XAI_API_KEY"):
+        config["xai_api_key"] = os.getenv("XAI_API_KEY")
+    return config
+
+
+def save_config(new_config: Dict[str, Any]) -> Dict[str, Any]:
+    config = load_config()
+    config.update(new_config)
+    try:
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=4, ensure_ascii=False)
+        _cache["mtime"] = None
+    except Exception as e:
+        print(f"Ayar dosyası kaydedilirken hata oluştu: {e}")
+    return config
+
+
+def mask_secret(value: str) -> str:
+    if not value or len(value) < 8:
+        return ""
+    return value[:4] + "..." + value[-4:]

@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameVoice HUD</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/hud.css?v=40">
+</head>
+<body class="idle locked">
+    <div id="hud" class="hud">
+        <div class="strip"></div>
+
+        <div class="body">
+            <!-- Satır 1: durum + oyun + can -->
+            <div class="row top">
+                <span class="state" id="hud-badge"><span class="dot"></span><span id="hud-state">HAZIR</span></span>
+                <span class="game" id="hud-game" lang="en">Counter-Strike 2</span>
+                <span class="chips">
+                    <span class="chip hidden" id="chip-loc" title="Konumun"></span>
+                    <span class="chip hp hidden" id="chip-hp" title="Can"></span>
+                </span>
+            </div>
+
+            <!-- Satır 2: son mesaj -->
+            <div class="row line" id="hud-line">F4 gizle · F10 kilit aç</div>
+
+            <!-- Satır 3: radar + ses -->
+            <div class="row bottom">
+                <span class="radar" id="hud-radar"><span class="rdot"></span><span id="hud-radar-text">Radar temiz</span></span>
+                <span class="bomb hidden" id="chip-bomb"></span>
+                <span class="eq" id="hud-eq"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            </div>
+
+            <!-- Kilit açıkken (F10): hızlı butonlar -->
+            <div class="row macros" id="hud-macros">
+                <button data-action="tactic" title="Taktik & İnfo">Taktik <kbd>L</kbd></button>
+                <button data-action="reply" title="Cevap">Cevap <kbd>Ş</kbd></button>
+                <button data-action="hype" title="Hype">Hype <kbd>I</kbd></button>
+                <button data-action="roast" title="Roast">Roast <kbd>J</kbd></button>
+                <button data-action="excuse" title="Bahane">Bahane <kbd>K</kbd></button>
+            </div>
+        </div>
+    </div>
+    <script src="/static/hud.js?v=40"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+/* GameVoice AI — oyun içi mini HUD (sağ üst)
+   Pencere masaüstü tarafında yuvarlak köşeli kırpılır, kart pencereyi tam doldurur. */
+
+:root {
+    --bg: #0b0f17;
+    --ink: #e8edf5;
+    --ink-dim: #8b97a8;
+    --ink-faint: #566173;
+    --line: rgba(255, 255, 255, 0.07);
+    --st: #4b5566;            /* durum rengi */
+    --danger: #ff4d6d;
+}
+body.listening { --st: #34d399; }
+body.thinking  { --st: #facc15; }
+body.speaking  { --st: #22d3ee; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+    color: var(--ink);
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+}
+
+.hud {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+    background:
+        radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--st) 10%, transparent), transparent 55%),
+        var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    overflow: hidden;
+    transition: background 0.25s ease;
+}
+body.radar-hot .hud { border-color: rgba(255, 77, 109, 0.55); }
+
+.strip {
+    width: 3px;
+    flex-shrink: 0;
+    background: var(--st);
+    box-shadow: 0 0 12px var(--st);
+    transition: background 0.2s ease;
+}
+
+.body {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px 9px 11px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    cursor: default;
+}
+body.interactive .body { cursor: move; }
+
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* Satır 1 */
+.state {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+    color: var(--st);
+    flex-shrink: 0;
+}
+body.idle .state { color: var(--ink-dim); }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--st); }
+body.listening .dot, body.speaking .dot { box-shadow: 0 0 8px var(--st); animation: pulse 1s ease-in-out infinite; }
+
+.game {
+    font-family: 'Rajdhani', 'Segoe UI', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: #fff;
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.chips { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.chip {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    white-space: nowrap;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.chip.hp { color: #86efac; }
+.chip.hp.mid { color: #fde047; }
+.chip.hp.low { color: #fda4af; border-color: rgba(255, 77, 109, 0.4); }
+.hidden { display: none !important; }
+
+/* Satır 2 */
+.line {
+    font-size: 12px;
+    font-weight: 500;
+    color: #cdd5e1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+}
+.line.flash { animation: flash 0.5s ease; }
+
+/* Satır 3 */
+.radar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.rdot { width: 6px; height: 6px; border-radius: 50%; background: #333c4b; flex-shrink: 0; }
+body.radar-hot .radar { color: #ffc2cd; }
+body.radar-hot .rdot { background: var(--danger); box-shadow: 0 0 8px var(--danger); animation: pulse 0.8s ease-in-out infinite; }
+
+.bomb {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #1a1300;
+    background: #facc15;
+    border-radius: 5px;
+    padding: 1px 6px;
+    flex-shrink: 0;
+}
+
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }
+.eq i { display: block; width: 3px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.14); transition: height 0.08s ease; }
+body.listening .eq i, body.speaking .eq i { background: var(--st); }
+
+/* Kilit açık: butonlar */
+.macros { display: none; gap: 4px; }
+body.interactive .macros { display: flex; }
+.macros button {
+    flex: 1;
+    min-width: 0;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink);
+    font: 600 10.5px 'Inter', 'Segoe UI', sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.macros button:hover { background: rgba(34, 211, 238, 0.14); border-color: rgba(34, 211, 238, 0.45); }
+.macros kbd { font: 700 9px 'Rajdhani', sans-serif; color: #22d3ee; }
+
+@keyframes pulse { 50% { opacity: 0.4; } }
+@keyframes flash { from { color: #fff; } to { color: #cdd5e1; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .dot, .rdot, .line.flash { animation: none !important; }
+}

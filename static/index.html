@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameVoice AI - CS2 & Oyun İçi Sesli Asistan</title>
+    <link rel="stylesheet" href="/static/style.css?v=20">
+    <link rel="stylesheet" href="/static/theme.css?v=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- HEADER -->
+        <header class="navbar">
+            <div class="brand">
+                <div class="logo-icon">🎮</div>
+                <div class="logo-text">
+                    <h1>GAMEVOICE <span class="accent-text">AI</span></h1>
+                    <span class="sub-title">Oyun İçi Sesli Yapay Zeka</span>
+                </div>
+            </div>
+
+            <div class="header-center">
+                <div id="status-badge" class="status-badge status-idle">
+                    <span class="status-dot"></span>
+                    <span id="status-text">HAZIR (BOŞTA)</span>
+                </div>
+                <div class="hotkey-pill">
+                    <span class="label">Kısayol:</span>
+                    <span id="header-hotkey" class="key-tag">CAPS LOCK</span>
+                </div>
+                <div class="hotkey-pill" title="Aktif AI sağlayıcı">
+                    <span class="label">AI:</span>
+                    <span id="header-provider" class="key-tag">ÇEVRİMDIŞI</span>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button id="btn-toggle-wheel" class="btn btn-secondary" title="Hızlı İnfo Action Wheel (Alt+Z)">
+                    <span class="icon">🎡</span> Eylem Çarkı (Alt+Z)
+                </button>
+                <button id="btn-toggle-hud" class="btn btn-secondary" title="Oyun içi HUD (F4)">
+                    <span class="icon">📺</span> HUD
+                </button>
+                <button id="btn-test-voice" class="btn btn-secondary" title="Sesi Test Et">
+                    <span class="icon">🔊</span> Sesi Test Et
+                </button>
+                <button id="btn-open-guide" class="btn btn-secondary" title="Oyun Kurulum Rehberi">
+                    <span class="icon">🎧</span> Oyun Bağlantısı
+                </button>
+                <button id="btn-open-settings" class="btn btn-primary" title="Ayarlar">
+                    <span class="icon">⚙️</span> Ayarlar
+                </button>
+            </div>
+        </header>
+
+        <!-- MAIN CONTENT -->
+        <main class="main-grid">
+            <!-- LEFT PANEL: Streamlined CS2 Info, Controls & Quick Actions -->
+            <section class="panel control-panel">
+
+                <!-- 1. OYUN MODU & HIZLI SİSTEM KONTROLLERİ -->
+                <div class="card game-mode-card auto-pilot-card">
+                    <div class="card-header" style="margin-bottom: 8px;">
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <h3>🎮 Oyun & Sistem Kontrolü</h3>
+                            <div id="active-game-banner" class="active-game-banner" style="margin-bottom:0;">Mod: CS2</div>
+                        </div>
+                        <label class="game-auto-row" style="margin-top:0;">
+                            <input type="checkbox" id="toggle-auto-switch" checked>
+                            <span id="game-mode-hint">Otomatik algıla</span>
+                        </label>
+                    </div>
+
+                    <div id="game-chip-row" class="game-chip-row"></div>
+
+                    <!-- Kompakt Hızlı Anahtarlar (Canlı Takip, F8 Yazı, F6 Ses, PTT, F7 Dil) -->
+                    <div class="quick-toggles-bar">
+                        <label class="qt-pill" title="Tuşa basmadan ses ve CS2 GSI olaylarını takip eder">
+                            <input type="checkbox" id="toggle-auto-mode">
+                            <span class="qt-dot"></span>
+                            <span class="qt-text">⚡ Canlı Takip</span>
+                        </label>
+
+                        <label class="qt-pill" title="Oyun sohbetine (say_team / say) otomatik yaz (F8)">
+                            <input type="checkbox" id="toggle-text-output" checked>
+                            <span class="qt-dot"></span>
+                            <span id="text-output-status-pill" class="qt-text">💬 YAZI (F8)</span>
+                        </label>
+
+                        <label class="qt-pill" title="Sesli yanıtları aç/kapat (F6)">
+                            <input type="checkbox" id="toggle-voice-playback" checked>
+                            <span class="qt-dot"></span>
+                            <span id="voice-playback-status-pill" class="qt-text">🔊 SES (F6)</span>
+                        </label>
+
+                        <label class="qt-pill" title="Bot konuşurken oyun içi mikrofon tuşuna otomatik basar">
+                            <input type="checkbox" id="toggle-auto-mic" checked>
+                            <span class="qt-dot"></span>
+                            <span id="auto-mic-status-pill" class="qt-text">🎙️ OTO-MIC (V)</span>
+                        </label>
+
+                        <div class="lang-btn-group">
+                            <button id="btn-lang-tr" class="btn-lang active" data-lang="tr" title="Türkçe (F7)">🇹🇷 TR</button>
+                            <button id="btn-lang-en" class="btn-lang" data-lang="en" title="English (F7)">🇬🇧 EN</button>
+                            <button id="btn-lang-ru" class="btn-lang" data-lang="ru" title="Русский (F7)">🇷🇺 RU</button>
+                        </div>
+                    </div>
+
+                    <p class="ap-desc hidden" id="ap-desc">CS2 Canlı GSI ve Ses Takibi hazır.</p>
+                    <div id="ap-status-banner" class="ap-status-banner hidden">
+                        <span class="ap-dot"></span>
+                        <span id="ap-status-text">CS2 GSI & Mikrofon Canlı Takip Aktif</span>
+                    </div>
+                </div>
+
+                <!-- 2. CS2 CANLI İNFO & TAKTİK MERKEZİ -->
+                <div class="card cs2-info-card" id="cs2-info-card">
+                    <div class="card-header" style="margin-bottom: 8px;">
+                        <h3>🎯 CS2 Canlı İnfo & Radar</h3>
+                        <span class="card-sub">Gerçek 3D Harita Callout · Takım Chati (say_team) + Ses</span>
+                    </div>
+
+                    <!-- Canlı CS2 Telemetri Izgarası -->
+                    <div id="gsi-telemetry-box" class="gsi-telemetry-box">
+                        <div class="gsi-badge gsi-loc-highlight" id="gsi-loc" title="Anlık 3D Harita Bölgesi">
+                            <span class="gsi-icon">📍</span>
+                            <div class="gsi-meta">
+                                <small>KONUM</small>
+                                <span id="gsi-loc-val">Mid / Spawn</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge" id="gsi-health" title="Anlık Can Durumu">
+                            <span class="gsi-icon">❤️</span>
+                            <div class="gsi-meta">
+                                <small>CAN</small>
+                                <span id="gsi-health-val">100 HP</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge" id="gsi-kda" title="Kill / Death">
+                            <span class="gsi-icon">⚔️</span>
+                            <div class="gsi-meta">
+                                <small>SKOR</small>
+                                <span id="gsi-kda-val">0 / 0</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge" id="gsi-money" title="Ekonomi & Bomba Durumu">
+                            <span class="gsi-icon">💰</span>
+                            <div class="gsi-meta">
+                                <small>EKONOMİ / C4</small>
+                                <span id="gsi-money-val">800$</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge" id="gsi-map" title="Aktif Harita ve Taraf">
+                            <span class="gsi-icon">🗺️</span>
+                            <div class="gsi-meta">
+                                <small>HARİTA</small>
+                                <span id="gsi-map-val">CS2 Hazır</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge gsi-radar-highlight" id="gsi-radar" title="Radarda Kırmızı Yanan Düşman Konumu (Canlı Radar Takibi)">
+                            <span class="gsi-icon">🎯</span>
+                            <div class="gsi-meta">
+                                <small>RADAR DÜŞMAN</small>
+                                <span id="gsi-radar-val">Temiz / Aranıyor</span>
+                            </div>
+                        </div>
+                        <div class="gsi-badge" id="gsi-event" title="Son Algılanan Oyun Olayı">
+                            <span class="gsi-icon">⚡</span>
+                            <div class="gsi-meta">
+                                <small>DURUM</small>
+                                <span id="gsi-event-val">CANLI</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1-Tık CS2 Taktiksel İnfo Butonları -->
+                    <div class="cs2-tactical-grid">
+                        <button class="cs2-tac-btn tac-danger" data-cs2-info="enemy" title="Radarda kırmızı yanan düşmanın konumunu takıma bildirir (Orta Fare Tuşu / Ping)">
+                            <span class="tac-icon">🚨</span>
+                            <div class="tac-txt">
+                                <strong>Düşman / Ses Var</strong>
+                                <small>Radardaki Kırmızı Düşman (Ping)</small>
+                            </div>
+                        </button>
+                        <button class="cs2-tac-btn tac-warn" data-cs2-info="rotate" title="Bulunduğun bölgeye acil rotate / destek çağırır">
+                            <span class="tac-icon">🔄</span>
+                            <div class="tac-txt">
+                                <strong>Yardım / Rotate</strong>
+                                <small>Bölgeye Destek Çağır</small>
+                            </div>
+                        </button>
+                        <button class="cs2-tac-btn tac-ok" data-cs2-info="clear" title="Bulunduğun bölgenin temiz olduğunu takıma bildirir">
+                            <span class="tac-icon">✅</span>
+                            <div class="tac-txt">
+                                <strong>Bölge Temiz</strong>
+                                <small>Ses Yok / Clear İnfosu</small>
+                            </div>
+                        </button>
+                        <button class="cs2-tac-btn tac-info" data-cs2-info="status" title="Anlık konumunu ve kalan canını takıma bildirir">
+                            <span class="tac-icon">📍</span>
+                            <div class="tac-txt">
+                                <strong>Konum & Canım</strong>
+                                <small>Tuttuğun Açı + HP</small>
+                            </div>
+                        </button>
+                        <button class="cs2-tac-btn tac-bomb" data-cs2-info="bomb" title="Bombanın kurulduğu veya düştüğü site bilgisini verir">
+                            <span class="tac-icon">💣</span>
+                            <div class="tac-txt">
+                                <strong>Bomba İnfosu</strong>
+                                <small>C4 Site & Pozisyon</small>
+                            </div>
+                        </button>
+                        <button class="cs2-tac-btn tac-eco" data-cs2-info="eco" title="Paranı belirterek takıma Eco / Save çağrısı yapar">
+                            <span class="tac-icon">💰</span>
+                            <div class="tac-txt">
+                                <strong>Eco / Save</strong>
+                                <small>Ekonomi & Alım Çağrısı</small>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- Dalaşma & İnfo ayarları (anında kaydedilir) -->
+                    <div class="banter-strip" id="banter-strip">
+                        <div class="banter-row">
+                            <span class="banter-title">⚔️ Dalaşma</span>
+                            <label class="mini-switch" title="Karşı takımın all chat mesajlarına cevap ver">
+                                <input type="checkbox" data-cfg="enemy_banter_enabled"><span>All chat cevap</span>
+                            </label>
+                            <label class="mini-switch" title="Kill aldığında rakibe all chat'te laf sok (sıklık oyun moduna göre)">
+                                <input type="checkbox" data-cfg="kill_taunt_enabled"><span>Kill sonrası laf</span>
+                            </label>
+                            <div class="seg" data-cfg-seg="banter_spice" role="radiogroup" aria-label="Dalaşma sertliği">
+                                <button type="button" data-v="soft">Tatlı</button>
+                                <button type="button" data-v="normal">Sert</button>
+                                <button type="button" data-v="spicy">Toxic</button>
+                            </div>
+                        </div>
+                        <div class="banter-row">
+                            <span class="banter-title">📡 İnfo</span>
+                            <label class="mini-switch" title="Radarda doğrulanan düşmanları takım sohbetine yaz">
+                                <input type="checkbox" data-cfg="radar_auto_callouts"><span>Radar infosu</span>
+                            </label>
+                            <span class="mode-chip" id="gsi-mode-chip" title="GSI'dan algılanan oyun modu — info ve dalaşma buna göre ayarlanır">Mod: —</span>
+                            <div class="seg" data-cfg-seg="info_noise" role="radiogroup" aria-label="İnfo yoğunluğu">
+                                <button type="button" data-v="minimal">Sade</button>
+                                <button type="button" data-v="normal">Normal</button>
+                                <button type="button" data-v="all">Hepsi</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. KOMPAKT MİKROFON & KARAKTER BAR -->
+                <div class="card visualizer-card compact-mic-card">
+                    <div class="compact-mic-row">
+                        <div class="mic-visualizer-container compact-mic-wrap">
+                            <div class="pulse-ring ring-1"></div>
+                            <div class="pulse-ring ring-2"></div>
+                            <button id="btn-mic-toggle" class="mic-main-btn compact-mic-btn" title="Dinlemeyi Başlat/Durdur">
+                                <svg id="mic-svg" class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                                    <line x1="12" y1="19" x2="12" y2="23"></line>
+                                    <line x1="8" y1="23" x2="16" y2="23"></line>
+                                </svg>
+                                <span id="mic-label">DİNLE</span>
+                            </button>
+                        </div>
+
+                        <div class="waveform-box compact-wave-box">
+                            <div class="waveform-bars">
+                                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+                                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+                                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+                                <span class="bar"></span><span class="bar"></span><span class="bar"></span>
+                            </div>
+                            <div class="audio-info">
+                                <span id="audio-device-name">Mikrofon Bağlı</span>
+                                <span id="audio-state-hint">Kısayol ile bas-konuş hazır</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Kompakt Karakter Seçimi (Tek Satır Haplar) -->
+                    <div class="persona-grid compact-persona-grid">
+                        <div class="persona-option active" data-persona="troll" title="Esprili takım arkadaşı">
+                            <span class="p-icon">🎭</span> <strong>Trol</strong>
+                        </div>
+                        <div class="persona-option" data-persona="tryhard" title="Ciddi taktik lideri (IGL)">
+                            <span class="p-icon">🏆</span> <strong>Tryhard IGL</strong>
+                        </div>
+                        <div class="persona-option" data-persona="coach" title="Sakin koç ve moral">
+                            <span class="p-icon">🧘</span> <strong>Koç</strong>
+                        </div>
+                        <div class="persona-option" data-persona="cyborg" title="Sibernetik savaş asistanı">
+                            <span class="p-icon">🤖</span> <strong>Cyborg</strong>
+                        </div>
+                        <div class="persona-option" data-persona="grok" title="Grok (Küfür Modu - Sansürsüz & Sert Gamer)">
+                            <span class="p-icon">💀</span> <strong>Grok (Küfür)</strong>
+                        </div>
+                        <div class="persona-option" data-persona="custom" title="Ayarlardaki özel rol">
+                            <span class="p-icon">✍️</span> <strong>Özel</strong>
+                        </div>
+                    </div>
+
+                    <!-- Hızlı Seslendirici & Dinamik Ses Modu Seçici -->
+                    <div class="quick-voice-bar" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.06);">
+                        <span style="font-size:11px; color:var(--text-muted); white-space:nowrap;">🎙️ Ses Modu:</span>
+                        <select id="quick-voice-select" style="flex:1; background:rgba(15,20,32,0.85); color:var(--text-primary); border:1px solid rgba(0,242,254,0.22); border-radius:7px; padding:5px 8px; font-size:11.5px; outline:none; cursor:pointer;">
+                            <option value="dynamic">🎲 Dinamik Takım (Her İnfoda Farklı Ses)</option>
+                            <option value="persona">🎭 Karakter Rolüne Göre Otomatik Ses</option>
+                            <option value="tr-TR-AhmetNeural">🎙️ Ahmet (TR Erkek - Tok Gamer)</option>
+                            <option value="en-US-AndrewMultilingualNeural">🎙️ Andrew (TR/EN Erkek - Soğukkanlı IGL)</option>
+                            <option value="en-US-BrianMultilingualNeural">🎙️ Brian (TR/EN Erkek - Genç & Enerjik)</option>
+                            <option value="de-DE-FlorianMultilingualNeural">🎙️ Florian (TR/DE Erkek - Karizmatik)</option>
+                            <option value="it-IT-GiuseppeMultilingualNeural">🎙️ Giuseppe (TR/IT Erkek - Gür & Heyecanlı)</option>
+                            <option value="fr-FR-RemyMultilingualNeural">🎙️ Remy (TR/FR Erkek - Sakin Koç)</option>
+                            <option value="tr-TR-EmelNeural">🎙️ Emel (TR Kadın - Net & Akıcı)</option>
+                            <option value="en-US-AvaMultilingualNeural">🎙️ Ava (TR/EN Kadın - Doğal)</option>
+                            <option value="en-US-EmmaMultilingualNeural">🎙️ Emma (TR/EN Kadın - Dinamik)</option>
+                            <option value="en-US-ChristopherNeural">🎙️ Christopher (EN Erkek - Grok)</option>
+                            <option value="ru-RU-DmitryNeural">🎙️ Dmitry (RU Erkek - Gamer)</option>
+                        </select>
+                        <button type="button" id="btn-quick-test-voice" class="btn btn-secondary btn-sm" style="padding:5px 10px; font-size:11px; white-space:nowrap;" title="Seçili sesi ve sanal mikrofon çıkışını hemen test et">
+                            🔊 Test
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 4. SEKMELİ HIZLI EYLEMLER (AI Kısayolları · Hızlı Sesler · Replikler) -->
+                <div class="card tabbed-actions-card">
+                    <div class="action-tabs-nav">
+                        <button type="button" class="action-tab-btn active" data-tab="tab-macros">
+                            ⚡ AI Kısayolları <small>(J K L Ş I)</small>
+                        </button>
+                        <button type="button" class="action-tab-btn" data-tab="tab-soundboard">
+                            🔊 Hızlı Tepkiler <small>(<span id="sb-game-name">CS2</span>)</small>
+                        </button>
+                        <button type="button" class="action-tab-btn" data-tab="tab-quotes">
+                            🎬 Replik & Espri <small>(F9)</small>
+                        </button>
+                    </div>
+                    <span id="macro-game-name" class="hidden">CS2</span>
+
+                    <!-- TAB 1: AI KISAYOLLARI -->
+                    <div id="tab-macros" class="action-tab-pane active">
+                        <div class="ai-macro-grid compact-macro-grid">
+                            <button class="macro-btn" data-action="tactic">
+                                <span class="macro-key">L</span>
+                                <span class="macro-desc">🧭 <strong>Taktik & İnfo</strong> (IGL Çağrısı)</span>
+                            </button>
+                            <button class="macro-btn" data-action="reply">
+                                <span class="macro-key">Ş</span>
+                                <span class="macro-desc">🧠 <strong>Akıllı Cevap</strong> (Son Söz)</span>
+                            </button>
+                            <button class="macro-btn" data-action="hype">
+                                <span class="macro-key">I</span>
+                                <span class="macro-desc">⚡ <strong>Hype & Moral</strong> (Takımı Ateşle)</span>
+                            </button>
+                            <button class="macro-btn" data-action="roast">
+                                <span class="macro-key">J</span>
+                                <span class="macro-desc">🎯 <strong>Laf Sokma</strong> (Rakibe Roast)</span>
+                            </button>
+                            <button class="macro-btn" data-action="excuse">
+                                <span class="macro-key">K</span>
+                                <span class="macro-desc">🤡 <strong>Komik Bahane</strong> (Ölüm/Kaçırma)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: SOUNDBOARD -->
+                    <div id="tab-soundboard" class="action-tab-pane hidden">
+                        <div id="soundboard-grid" class="soundboard-grid"></div>
+                    </div>
+
+                    <!-- TAB 3: REPLİK & CHAT -->
+                    <div id="tab-quotes" class="action-tab-pane hidden">
+                        <div class="soundboard-grid chat-typer-grid">
+                            <button class="type-btn" data-text="Say hello to my little friend!">🔫 Little Friend</button>
+                            <button class="type-btn" data-text="Why so serious?">🃏 Joker</button>
+                            <button class="type-btn" data-text="I'll be back... with better aim.">🤖 Terminator</button>
+                            <button class="type-btn" data-text="I am the one who knocks!">🧪 Walter White</button>
+                            <button class="type-btn" data-text="By order of the Peaky Blinders!">🚬 Peaky Blinders</button>
+                            <button class="type-btn" data-text="Omae wa mou shindeiru... NANI?!">💥 Kenshiro</button>
+                            <button class="type-btn" data-text="Domain Expansion: Infinite Whiff!">🤞 Gojo (JJK)</button>
+                            <button class="type-btn" data-text="Look at me. I'm the captain now.">🚢 Captain</button>
+                        </div>
+                        <div class="chat-typer-actions" style="display:flex; gap:8px; margin-top:8px;">
+                            <button id="btn-random-type" class="btn btn-secondary btn-sm" style="flex:1;">
+                                🎲 Rastgele Espri (F9)
+                            </button>
+                            <button id="btn-ai-type" class="btn btn-accent btn-sm">
+                                🤖 AI Espri Yazsın
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. HIZLI SÖYLE INPUT -->
+                <div class="card quick-speak-card">
+                    <form id="speak-form" class="quick-speak-form">
+                        <input type="text" id="custom-text-input" placeholder="Mikrofondan ve chatten söyletmek istediğin metni yaz..." autocomplete="off">
+                        <button type="submit" class="btn btn-accent">Oyuna Söyle</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- RIGHT PANEL: Live Chat & Transcripts -->
+            <section class="panel chat-panel">
+                <div class="chat-header">
+                    <div class="chat-title">
+                        <h2>Canlı İnfo & Ses Kaydı</h2>
+                        <span class="chat-badge" id="live-indicator">● CANLI TAKİP</span>
+                    </div>
+                    <button id="btn-clear-chat" class="btn btn-sm btn-outline">Temizle</button>
+                </div>
+
+                <div id="chat-messages" class="chat-messages">
+                    <div class="welcome-message">
+                        <div class="welcome-badge">CS2 PRO İNFO & SES ASİSTANI</div>
+                        <h3>GameVoice AI Hazır</h3>
+                        <p>CS2'de harita konumunuzu (<strong>A Long, Mid, Banana, Palace, B Site</strong> vb.), bomba kurulum bölgesini ve ekonominizi otomatik algılar; <strong>say_team</strong> ve sesli mikrofondan takımınıza anlık info verir.</p>
+                        <div class="quick-tips">
+                            <div class="tip-item">
+                                <span class="tip-icon">🎯</span>
+                                <div><strong>Otomatik CS2 İnfo:</strong> Ping attığınızda (Orta Tuş), kill aldığınızda, öldüğünüzde veya bomba kurulduğunda gerçek konumunuzla takıma info verir.</div>
+                            </div>
+                            <div class="tip-item">
+                                <span class="tip-icon">⚡</span>
+                                <div><strong>Kısayollar:</strong> <code><span id="guide-hotkey-txt">CAPS LOCK</span></code> Dinle · <code>L</code> Taktik · <code>Ş</code> Cevap · <code>I</code> Hype · <code>J</code> Roast · <code>K</code> Bahane</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- SETTINGS MODAL -->
+    <div id="settings-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Sistem ve Ses Ayarları</h2>
+                <button id="btn-close-settings" class="btn-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="setting-xai-key">
+                        xAI / Grok API Anahtarı
+                        <a href="https://console.x.ai/team/default/api-keys" target="_blank" class="link-external">console.x.ai ↗</a>
+                    </label>
+                    <input type="password" id="setting-xai-key" placeholder="xai-... (Önerilen, Grok 4.6)">
+                    <small class="form-hint">Varsayılan zeka sağlayıcısı SpaceXAI (xAI Grok). Anahtar yoksa Gemini veya çevrimdışı moda düşer.</small>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-api-key">
+                            Gemini API Anahtarı
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" class="link-external">Ücretsiz Key Al ↗</a>
+                        </label>
+                        <input type="password" id="setting-api-key" placeholder="AIzaSy... (yedek sağlayıcı)">
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-ai-provider">AI Sağlayıcı</label>
+                        <select id="setting-ai-provider">
+                            <option value="auto" selected>Otomatik (xAI → Gemini → Çevrimdışı)</option>
+                            <option value="xai">xAI Grok</option>
+                            <option value="gemini">Gemini</option>
+                            <option value="offline">Çevrimdışı (hazır cümleler)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-input-device">Mikrofon Girişi (Oyuncuları / Sizi Dinleyen)</label>
+                        <select id="setting-input-device">
+                            <option value="">Varsayılan Mikrofon</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-output-device">Ses Çıkışı (Oyun Mikrofonu / Sanal Kablo)</label>
+                        <select id="setting-output-device">
+                            <option value="">Otomatik (sanal mikrofon)</option>
+                        </select>
+                        <small class="form-hint">Hoparlöre değil, Dummy Output (Voicemod) veya CABLE Input seçin. Oyun bunu mikrofon olarak duyar.</small>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-headset-device">Kulaklık Aynası (Kendin Duymak)</label>
+                        <select id="setting-headset-device">
+                            <option value="">Kapalı / Varsayılan</option>
+                        </select>
+                        <small class="form-hint">Botun oyuna söylediğini kendi kulaklığından da dinle.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-mirror-headset">Kulaklık Aynası</label>
+                        <select id="setting-mirror-headset">
+                            <option value="true" selected>Açık</option>
+                            <option value="false">Kapalı</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-voice">Seslendirici (TTS)</label>
+                        <select id="setting-voice">
+                            <option value="dynamic">🎲 Dinamik Takım (Her İnfoda Farklı Ses)</option>
+                            <option value="persona">🎭 Karakter Rolüne Göre Otomatik Ses</option>
+                            <option value="tr-TR-AhmetNeural">Ahmet (TR Erkek - Tok Gamer)</option>
+                            <option value="en-US-AndrewMultilingualNeural">Andrew (TR/EN Erkek - Soğukkanlı IGL)</option>
+                            <option value="en-US-BrianMultilingualNeural">Brian (TR/EN Erkek - Genç & Enerjik)</option>
+                            <option value="de-DE-FlorianMultilingualNeural">Florian (TR/DE Erkek - Karizmatik)</option>
+                            <option value="it-IT-GiuseppeMultilingualNeural">Giuseppe (TR/IT Erkek - Gür & Heyecanlı)</option>
+                            <option value="fr-FR-RemyMultilingualNeural">Remy (TR/FR Erkek - Sakin Koç)</option>
+                            <option value="tr-TR-EmelNeural">Emel (TR Kadın - Akıcı ve Net)</option>
+                            <option value="en-US-AvaMultilingualNeural">Ava (TR/EN Kadın - Doğal)</option>
+                            <option value="en-US-EmmaMultilingualNeural">Emma (TR/EN Kadın - Dinamik)</option>
+                            <option value="en-US-ChristopherNeural">Christopher (EN Erkek - Grok/Alaycı Gamer)</option>
+                            <option value="en-US-GuyNeural">Guy (EN Erkek - Enerjik Gamer)</option>
+                            <option value="en-US-EricNeural">Eric (EN Erkek - Tok Ses)</option>
+                            <option value="en-GB-RyanNeural">Ryan (EN İngiliz - Kuru Mizah)</option>
+                            <option value="ru-RU-DmitryNeural">Dmitry (RU Erkek - Gamer)</option>
+                            <option value="ru-RU-SvetlanaNeural">Svetlana (RU Kadın - Net)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-rate">Konuşma Hızı</label>
+                        <select id="setting-rate">
+                            <option value="+0%">Normal (%0)</option>
+                            <option value="+10%" selected>Hızlı (+%10 Gamer)</option>
+                            <option value="+20%">Çok Hızlı (+%20)</option>
+                            <option value="-10%">Sakin (-%10)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-hotkey">Kısayol Tuşu (Global Hotkey)</label>
+                        <select id="setting-hotkey">
+                            <option value="caps_lock">CAPS LOCK (Önerilen)</option>
+                            <option value="v">V Tuşu</option>
+                            <option value="c">C Tuşu</option>
+                            <option value="f8">F8 Tuşu</option>
+                            <option value="x">X Tuşu</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-listen-mode">Çalışma Şekli</label>
+                        <select id="setting-listen-mode">
+                            <option value="toggle">Aç/Kapa (Tek tık dinler, tek tık konuşur)</option>
+                            <option value="hold">Basılı Tut (Basınca dinler, bırakınca konuşur)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-chat-key">Oyundaki Chat Tuşunuz</label>
+                        <select id="setting-chat-key">
+                            <option value="y" selected>Y Tuşu (CS2 Genel Chat - Önerilen)</option>
+                            <option value="u">U Tuşu (CS2 Takım Chat)</option>
+                            <option value="enter">Enter Tuşu (Valorant / Genel)</option>
+                            <option value="t">T Tuşu</option>
+                            <option value="k">K Tuşu</option>
+                        </select>
+                        <small class="form-hint">Bot oyun içine yazarken bu tuşa basıp chati açar (CS2: Y veya U).</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-type-hotkey">Komik Yazı Kısayolu (Global)</label>
+                        <select id="setting-type-hotkey">
+                            <option value="f9" selected>F9 Tuşu (Önerilen)</option>
+                            <option value="f7">F7 Tuşu</option>
+                            <option value="f6">F6 Tuşu</option>
+                            <option value="x">X Tuşu</option>
+                        </select>
+                        <small class="form-hint">Oyundayken bu tuşa basınca rastgele komik yazı yazar.</small>
+                    </div>
+                </div>
+
+                <div class="form-group-grid">
+                    <div class="form-group">
+                        <label for="setting-auto-mic">Oyun İçi Mikrofonu Otomatik Aç (PTT)</label>
+                        <select id="setting-auto-mic">
+                            <option value="true" selected>Aktif (Bot konuştuğunda oyunda mic açılır)</option>
+                            <option value="false">Devre Dışı</option>
+                        </select>
+                        <small class="form-hint">Bot sesli yanıt verirken oyundaki bas-konuş tuşunu otomatik basılı tutar.</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="setting-game-ptt-key">Oyun İçi Bas-Konuş Tuşu</label>
+                        <select id="setting-game-ptt-key">
+                            <option value="v" selected>V Tuşu (CS2 & Valorant Standart - Önerilen)</option>
+                            <option value="mouse4">MOUSE4 (Mouse Yan Tuş 1)</option>
+                            <option value="mouse5">MOUSE5 (Mouse Yan Tuş 2)</option>
+                            <option value="both">V + MOUSE4 (İkisi Birden)</option>
+                            <option value="k">K Tuşu</option>
+                            <option value="c">C Tuşu</option>
+                        </select>
+                        <small class="form-hint">CS2 autoexec dosyasına 'bind v +voicerecord' otomatik eklenmiştir.</small>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="setting-custom-prompt">Özel Rol / Karakter Promptu</label>
+                    <textarea id="setting-custom-prompt" rows="2" placeholder="Özel karakter seçildiğinde AI'ın bürüneceği rol (örn: GTA RP taksici rolü)..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="btn-save-settings" class="btn btn-accent">Ayarları Kaydet</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ACTION WHEEL MODAL (Web Panelinden Açıldığında) -->
+    <div id="action-wheel-modal" class="modal-overlay hidden" style="background: rgba(0,0,0,0.7); backdrop-filter: blur(6px); z-index: 9999;">
+        <div style="position: relative; width: 560px; height: 560px; margin: auto; display: flex; align-items: center; justify-content: center;">
+            <iframe src="/wheel" style="width: 540px; height: 540px; border: none; background: transparent;" allowtransparency="true"></iframe>
+            <button id="btn-close-wheel-modal" class="btn-close" style="position: absolute; top: 10px; right: 10px; z-index: 100; font-size: 24px; color: #fff; background: rgba(0,0,0,0.5); border-radius: 50%; width: 36px; height: 36px; cursor: pointer;">&times;</button>
+        </div>
+    </div>
+
+    <!-- GUIDE MODAL -->
+    <div id="guide-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>🎮 Oyuna Ses Aktarma Rehberi</h2>
+                <button id="btn-close-guide" class="btn-close">&times;</button>
+            </div>
+            <div class="modal-body guide-content">
+                <p>Botun sesi hoparlöre değil, sanal mikrofona gitmeli. Bu PC'de Voicemod varsa uygulama bunu otomatik seçer.</p>
+                <ol class="guide-steps">
+                    <li>
+                        <strong>1. Voicemod (bu PC'de yüklü):</strong>
+                        <p>Voicemod açık kalsın. Ayarlar → Ses Çıkışı: <code>Dummy Output (Voicemod)</code>. Oyunda mikrofon: <code>Mikrofon (Voicemod)</code>. Kulaklık aynası kendi kulaklığın olsun — yoksa sesi sadece hoparlörden duyarsın, takım duymaz.</p>
+                    </li>
+                    <li>
+                        <strong>2. VB-CABLE alternatifi:</strong>
+                        <p><a href="https://vb-audio.com/Cable/" target="_blank" class="link-external">vb-audio.com/Cable</a> kurun. Panelde çıkış: <code>CABLE Input</code>, oyunda mikrofon: <code>CABLE Output</code>.</p>
+                    </li>
+                    <li>
+                        <strong>3. Sesi Test Et:</strong>
+                        <p>Üstteki <em>Sesi Test Et</em> ile konuştur. Kendin kulaklıktan duyarsın; oyundaki mikrofon seviyesi de oynamalı. Hâlâ hoparlöre gidiyorsa çıkış aygıtı sanal kablo değil demektir.</p>
+                    </li>
+                </ol>
+                <div class="alert-box" style="margin-top: 15px;">
+                    <h3>⌨️ Kısayol Tuşları Listesi</h3>
+                    <ul style="padding-left: 20px; margin-top: 8px; line-height: 1.8;">
+                        <li><code>[I, J, K, L, Ş]</code>: <strong>AI Tuşları</strong> (Daima Aktif)</li>
+                        <li><code>[F8]</code>: <strong>Metinli Yanıt Aç / Kapat</strong> (Oyunda chate yazmayı açar/kapatır)</li>
+                        <li><code>[F6]</code>: <strong>Sesli Yanıt Aç / Kapat</strong> (Mikrofondan konuşmayı açar/kapatır)</li>
+                        <li><code>[F7]</code>: <strong>Dil Değiştir</strong> (Türkçe 🇹🇷 &lt;-&gt; English 🇬🇧)</li>
+                        <li><code>[Caps Lock]</code>: <strong>Bas-Konuş</strong> (Takım arkadaşlarıyla sesli konuşma)</li>
+                        <li><code>[J]</code>: 🎯 Laf Sokma (Roast)</li>
+                        <li><code>[K]</code>: 🤡 Komik Bahane (Whiff)</li>
+                        <li><code>[L]</code>: 💀 Grok +18 (Toxic Roast EN)</li>
+                        <li><code>[Ş]</code>: 🧠 Akıllı Cevap (Duyulan söze anında yanıt)</li>
+                        <li><code>[V / Mouse4]</code>: <strong>Oyun Mikrofonu</strong> (Bot konuşurken otomatik basılır)</li>
+                        <li><code>[F4]</code>: <strong>HUD</strong> göster / gizle (oyunda yer kaplamaz, tıklama oyuna geçer)</li>
+                        <li><code>[F10]</code>: HUD kilidini aç (sürükle) / tekrar kilitle</li>
+                        <li><code>[Numpad 0-9]</code>: 🎬 Film & Anime Replikleri</li>
+                    </ul>
+                </div>
+                <div class="alert-box">
+                    🎉 <strong>Tebrikler!</strong> Bot konuştuğunda oyun içi mikrofon (PTT) otomatik açılır ve sesiniz takımınıza net şekilde iletilir. CS2 için GSI cfg sunucu açılışında otomatik yazılır; oyunu bir kez yeniden başlatmanız yeter.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="/static/app.js?v=15"></script>
+</body>
+</html>
