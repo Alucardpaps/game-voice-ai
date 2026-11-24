@@ -67,6 +67,8 @@ class ConfigModel(BaseModel):
     banter_spice: Optional[str] = None
     info_noise: Optional[str] = None
     radar_auto_callouts: Optional[bool] = None
+    footstep_detect: Optional[bool] = None
+    footstep_device_name: Optional[str] = None
 
 class SpeakModel(BaseModel):
     text: str
