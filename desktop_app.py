@@ -6,6 +6,7 @@ import sys
 import time
 import threading
 import ctypes
+import ctypes.wintypes
 from pathlib import Path
 
 from paths import app_dir, resource_dir, is_frozen
@@ -91,6 +92,40 @@ def apply_hud_style(click_through: bool) -> None:
         pass
     user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED)
     hud_bridge.click_through = click_through
+
+
+def force_foreground(hwnd: int) -> None:
+    """Pencereyi oyunun önüne zorla getirir ve fareyi serbest bırakır.
+
+    Windows, arka plandaki bir sürecin SetForegroundWindow çağrısını engeller; CS2 de fareyi
+    pencereye kilitler (ClipCursor). Bu yüzden çark görünse bile tıklanamıyordu. Çözüm:
+    ön plandaki iş parçacığına bağlan, sahte Alt bas-bırak (kilit açma), sonra odağı al,
+    imleç kilidini kaldır ve imleci çarkın ortasına koy.
+    """
+    try:
+        fg = user32.GetForegroundWindow()
+        cur_tid = kernel32.GetCurrentThreadId()
+        fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
+        attached = bool(fg_tid and fg_tid != cur_tid and user32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            user32.keybd_event(0x12, 0, 0, 0)        # VK_MENU down
+            user32.keybd_event(0x12, 0, 0x0002, 0)   # VK_MENU up
+            user32.ShowWindow(hwnd, 5)               # SW_SHOW
+            user32.BringWindowToTop(hwnd)
+            user32.SetForegroundWindow(hwnd)
+            user32.SetFocus(hwnd)
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+        user32.ClipCursor(None)
+        rect = ctypes.wintypes.RECT()
+        if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            user32.SetCursorPos((rect.left + rect.right) // 2, (rect.top + rect.bottom) // 2)
+        for _ in range(3):  # oyun imleci gizlediyse görünür yap
+            if user32.ShowCursor(True) >= 0:
+                break
+    except Exception as e:
+        print(f"[!] Çark odak alınamadı: {e}")
 
 
 HUD_W, HUD_H, HUD_H_OPEN = 360, 90, 122
@@ -217,12 +252,12 @@ def run() -> None:
         on_top=True,
         hidden=True,
         background_color="#070a10",
-        transparent=True,
     )
+    # Not: transparent=True kullanılmıyor; WinForms saydamlık anahtarı tıklamaları alttaki
+    # pencereye (oyuna) geçirebiliyordu. Çarkın arka planı zaten opak.
     try:
         wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", shadow=False, **wheel_kwargs)
     except TypeError:
-        wheel_kwargs.pop("transparent", None)
         wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", **wheel_kwargs)
 
     def show_wheel():
@@ -233,7 +268,7 @@ def run() -> None:
             if hwnd_w:
                 user32.SetWindowPos(hwnd_w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED)
                 apply_window_shape("GameVoice Action Wheel", "wheel")
-                user32.SetForegroundWindow(hwnd_w)
+                force_foreground(hwnd_w)
         except Exception as e:
             print(f"[!] show_wheel error: {e}")
 

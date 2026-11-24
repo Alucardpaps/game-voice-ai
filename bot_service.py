@@ -581,8 +581,7 @@ class BotService:
             asyncio.run_coroutine_threadsafe(self.stop_and_process(), self.loop)
 
     async def start_listening(self):
-        if self.auto_mode:
-            return
+        # Canlı Takip açıkken de bas-konuş çalışır: VAD döngüsü kayıt sürerken kendini susturur
         if self.audio.is_recording or self.audio.is_speaking:
             return
         self.audio.start_listening()
@@ -623,6 +622,54 @@ class BotService:
                     await self.audio.speak_text(bot_reply)
                 else:
                     self.audio.set_state("idle")
+
+    async def chat(self, text: str, mode: str = "ai", to_game: bool = False) -> Dict[str, Any]:
+        """Uygulamadaki mesaj kutusu.
+
+        mode="ai": AI anında cevap verir; cevap hemen döner, seslendirme arkada çalar.
+        mode="say": yazılan metin aynen söylenir.
+        to_game=True ise cevap oyun sohbetine de yazılır (yazı açıksa).
+        """
+        import urllib.parse
+        text = (text or "").strip()
+        if not text:
+            return {"reply": ""}
+        if mode == "say":
+            asyncio.create_task(self.speak_phrase(text, label="[Sen]", also_type=to_game))
+            return {"reply": text}
+
+        self.last_heard_text = text
+        self.audio.set_state("thinking")
+        try:
+            reply = await self.brain.generate_response(text)
+        except Exception as e:
+            print(f"[!] Sohbet cevabı üretilemedi: {e}")
+            reply = ""
+        reply = strip_name_prefix((reply or "").strip())
+        item = {
+            "user": text,
+            "source": "text",
+            "bot": reply,
+            "time": time.strftime("%H:%M:%S"),
+            "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
+        }
+        self.append_history(item)
+        if not reply:
+            self.audio.set_state("idle")
+            return {"reply": ""}
+        if to_game:
+            self.type_in_game_chat(reply, team_only=True)
+        if self.voice_enabled:
+            async def _say():
+                try:
+                    await self.audio.speak_text(reply)
+                except Exception as e:
+                    print(f"[!] Sohbet seslendirme hatası: {e}")
+                    self.audio.set_state("idle")
+            asyncio.create_task(_say())
+        else:
+            self.audio.set_state("idle")
+        return {"reply": reply}
 
     async def trigger_ai_macro(self, action: str, from_web: bool = False) -> Optional[str]:
         """I, J, K, L, Ş tuşları basıldığında AI ile anında içerik üretir, CS2'ye yansıtır ve seslendirir."""

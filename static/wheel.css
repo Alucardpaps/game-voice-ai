@@ -279,3 +279,7 @@ html, body.wheel-body {
 .hub-key:empty { display: none; }
 .hub-radar { max-width: 76%; margin-top: 7px; }
 .hub-desc { min-height: 0; }
+
+/* Panel içinde (iframe) açıldığında: kare arka plan ve köşe ipuçları yok, sadece daire */
+body.embed, html:has(body.embed) { background: transparent; }
+body.embed .corner { display: none; }

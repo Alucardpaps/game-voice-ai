@@ -10,7 +10,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "xai_api_key": os.getenv("XAI_API_KEY", ""),
     "ai_provider": "auto",  # auto | xai | gemini | offline
     "xai_model": "grok-4.6",
-    "selected_persona": "troll",
+    "selected_persona": "argo",
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
     "tts_voice": "tr-TR-AhmetNeural",
     "tts_rate": "+10%",
@@ -50,7 +50,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "radar_box": None,                # [sol, üst, kenar] px — radar yeri farklıysa elle ayarla
     "radar_zoom_mult": 1.0,           # mesafe/konum kayıyorsa ince ayar (0.6 - 1.6)
     "info_noise": "minimal",          # minimal | normal | all
-    "absurd_tails": True,             # info sonuna kısa absürt espri
+    "absurd_tails": False,            # info sonuna kısa absürt espri
     "absurd_tail_chance": 0.35,
     # --- Ses / yazı ---
     "output_mode": "smart",           # smart: info yazılır, tepki söylenir (ikisi birden değil) | both

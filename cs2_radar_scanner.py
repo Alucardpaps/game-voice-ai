@@ -334,8 +334,14 @@ class CS2RadarScanner:
             zoom_mult = float(load_config().get("radar_zoom_mult", 1.0) or 1.0)
         except Exception:
             zoom_mult = 1.0
-        units_across = 1024.0 * _map_scale(map_name) * conv.get("cl_radar_scale", 0.7) * zoom_mult
+        # cl_radar_scale KÜÇÜLDÜKÇE radar uzaklaşır (daha çok harita görünür). Eskiden çarpılıyordu:
+        # düşük zoom'da mesafeler olduğundan kısa çıkıyor, uzak düşman "yakın/dibimde" yazılıyordu.
+        # Sabit, varsayılan 0.7'de eski kalibrasyonla aynı sonucu verecek şekilde seçildi.
+        radar_scale = max(0.2, min(1.3, conv.get("cl_radar_scale", 0.7)))
+        units_across = 1024.0 * _map_scale(map_name) * (0.49 / radar_scale) * zoom_mult
         upp = units_across / rs  # birim / piksel
+        # Radar oyuncuya ortalı değilse merkez = oyuncu varsayımı yanlış olur: yön/mesafe/konum verilmez
+        centered = conv.get("cl_radar_always_centered", 1.0) >= 0.5
 
         pos = _parse_vec(player_pos)
         fwd = _parse_vec(player_forward)
@@ -348,6 +354,7 @@ class CS2RadarScanner:
         for bl in blobs:
             dx_px = bl["x"] - cx_c
             dy_px = bl["y"] - cy_c
+            r_frac = math.hypot(dx_px, dy_px) / (rs / 2.0)  # 0 = merkez, 1 = radar kenarı
             dist_u = math.hypot(dx_px, dy_px) * upp
             screen_ang = math.atan2(dx_px, -dy_px)  # 0 = radarda yukarı, saat yönü +
 
@@ -359,14 +366,23 @@ class CS2RadarScanner:
                 rel = (yaw - world) if yaw is not None else None  # saat yönü +
 
             direction = ""
-            if rel is not None:
+            if rel is not None and centered:
                 sector = int(((math.degrees(rel) % 360) + 22.5) // 45) % 8
                 direction = _DIRS[l_key][sector]
-            d_lbl = _DIST[l_key][0 if dist_u < 500 else (1 if dist_u < 1400 else 2)]
+            # "Yakın" demek için hem birim mesafesi hem radardaki konumu yakın olmalı (zoom ayarı
+            # yanlış okunsa bile radarın yarısından uzaktaki nokta asla "yakın" sayılmaz).
+            if not centered:
+                d_lbl = ""
+            elif dist_u < 350 and r_frac < 0.18:
+                d_lbl = _DIST[l_key][0]
+            elif dist_u < 900 and r_frac < 0.4:
+                d_lbl = _DIST[l_key][1]
+            else:
+                d_lbl = _DIST[l_key][2]
 
             loc_en, loc = "", ""
             ex = ey = None
-            if pos and world is not None and map_name:
+            if pos and world is not None and map_name and centered:
                 ex = pos[0] + math.cos(world) * dist_u
                 ey = pos[1] + math.sin(world) * dist_u
                 loc_en = cs2_util.resolve_cs2_callout(map_name, f"{ex:.1f} {ey:.1f} {pos[2]:.1f}", lang="en") or ""

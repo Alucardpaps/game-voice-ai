@@ -64,6 +64,15 @@ def _clean_reply(text: str, fallback: str = "") -> str:
     return strip_speaker_prefix(clean) or fallback
 
 PERSONA_PROMPTS_TR = {
+    "argo": (
+        "Sen sesli sohbette takılan, aşırı komik, hazırcevap ve sokak ağzıyla konuşan bir Türk oyuncususun. "
+        "KURALLAR:\n"
+        "1. EN FAZLA 5 İLE 12 KELİME, TEK YA DA İKİ KISA CÜMLE. Lafı uzatma, anında patlat.\n"
+        "2. Bol argo kullan: kanka, aga, lan, oha, yok artık, ezik, bot musun, gg ez, kafayı yedim, adam bitti, çakal, ayıp ettin.\n"
+        "3. Hafif küfür serbest (lan, oha, hassiktir, amk) ama ırk, din, aile ve cinsiyet üzerinden hakaret YASAK.\n"
+        "4. Her cevapta bir espri, abartı ya da ters köşe olsun; sıkıcı ve kibar olma.\n"
+        "5. Emoji, yıldız (*güler*) veya sembol KULLANMA, bu metin seslendirilecek."
+    ),
     "troll": (
         "Sen online oyunlarda takım arkadaşlarıyla sesli konuşan komik, hazırcevap, "
         "esprili, doğal ve zeki bir Türk FPS oyuncususun. "
@@ -109,6 +118,15 @@ PERSONA_PROMPTS_TR = {
 }
 
 PERSONA_PROMPTS_EN = {
+    "argo": (
+        "You are a hilarious, quick-witted gamer who talks pure street slang on voice chat. "
+        "RULES:\n"
+        "1. 5 TO 12 WORDS, ONE OR TWO SHORT SENTENCES. Fire back instantly.\n"
+        "2. Heavy slang: bro, bruh, nah fam, ratio, skill issue, cooked, ez, touch grass, no cap, deadass.\n"
+        "3. Mild swearing is fine (damn, hell, wtf) but no slurs, no race, religion, family or gender insults.\n"
+        "4. Every reply needs a joke, exaggeration or twist; never polite or boring.\n"
+        "5. NEVER use emojis or action markers because this text goes to text-to-speech."
+    ),
     "troll": (
         "You are a funny, quick-witted, sarcastic, and lovably trollish gamer talking with teammates in voice chat. "
         "RULES:\n"
@@ -320,6 +338,15 @@ AI_MACRO_FALLBACKS_EN = {
 # ── RUSÇA ──
 
 PERSONA_PROMPTS_RU = {
+    "argo": (
+        "Ты ржачный, дерзкий геймер, который в голосовом чате говорит уличным сленгом. "
+        "ПРАВИЛА:\n"
+        "1. 5-12 СЛОВ, ОДНО ИЛИ ДВА КОРОТКИХ ПРЕДЛОЖЕНИЯ. Отвечай мгновенно.\n"
+        "2. Сленг: бро, жиза, кринж, изи, рофл, ты чё, капец, слился, нуб.\n"
+        "3. Лёгкая брань допустима, но без оскорблений по расе, религии, семье и полу.\n"
+        "4. В каждом ответе шутка или неожиданный поворот, никакой скуки.\n"
+        "5. НИКАКИХ эмодзи и маркеров действий, текст идёт в озвучку."
+    ),
     "troll": (
         "Ты весёлый, дерзкий и остроумный русский геймер, общающийся с тиммейтами в голосовом чате. "
         "ПРАВИЛА:\n"
@@ -445,12 +472,22 @@ class AIBrain:
         # Son üretilen cevapları takip eder — tekrar önleme için
         from collections import deque
         self._recent_replies: deque = deque(maxlen=20)
+        self._gemini_key_used: Optional[str] = None
+        self._xai_client = None
+        self._xai_client_key = ""
+        # Çalıştığı görülen model hatırlanır: her istekte 5 modeli sırayla denemek gecikme yaratıyordu
+        self._xai_model_ok: Optional[str] = None
+        self._gemini_model_ok: Optional[str] = None
         self._init_client()
 
     def _init_client(self):
         config = load_config()
         gemini_key = config.get("gemini_api_key") or os.getenv("GEMINI_API_KEY") or ""
         self.xai_key = (config.get("xai_api_key") or os.getenv("XAI_API_KEY") or "").strip()
+        if gemini_key == self._gemini_key_used and (self.client is not None or not gemini_key):
+            return  # anahtar değişmedi: istemciyi her çağrıda yeniden kurma
+        self._gemini_key_used = gemini_key
+        self._gemini_model_ok = None
         if gemini_key:
             try:
                 self.client = genai.Client(api_key=gemini_key)
@@ -461,6 +498,7 @@ class AIBrain:
             self.client = None
 
     def reload_client(self):
+        self._xai_model_ok = None
         self._init_client()
 
     def active_provider(self) -> str:
@@ -601,7 +639,15 @@ class AIBrain:
         for fb in ["grok-3-mini", "grok-3", "grok-2-latest", "grok-2", "grok-beta"]:
             if fb not in candidate_models:
                 candidate_models.append(fb)
-        client = OpenAI(api_key=self.xai_key, base_url=XAI_BASE_URL)
+        if self._xai_model_ok in candidate_models:
+            candidate_models.remove(self._xai_model_ok)
+            candidate_models.insert(0, self._xai_model_ok)
+        if self._xai_client is None or self._xai_client_key != self.xai_key:
+            # Tek istemci: bağlantı yeniden kullanılır (her istekte TLS el sıkışması yok)
+            self._xai_client = OpenAI(api_key=self.xai_key, base_url=XAI_BASE_URL, timeout=8.0, max_retries=0)
+            self._xai_client_key = self.xai_key
+            self._xai_model_ok = None
+        client = self._xai_client
         messages = [{"role": "system", "content": system_prompt}]
         if use_history:
             for msg in self.history[-6:]:
@@ -621,6 +667,7 @@ class AIBrain:
                 )
                 text = (resp.choices[0].message.content or "").strip()
                 if text:
+                    self._xai_model_ok = model
                     return text
             except Exception as e:
                 last_ex = e
@@ -643,6 +690,9 @@ class AIBrain:
             types.Content(role="user", parts=[types.Part.from_text(text=user_prompt)])
         )
         candidate_models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.8-flash"]
+        if self._gemini_model_ok in candidate_models:
+            candidate_models.remove(self._gemini_model_ok)
+            candidate_models.insert(0, self._gemini_model_ok)
         last_ex = None
         safety_settings = [
             types.SafetySetting(
@@ -672,6 +722,7 @@ class AIBrain:
                 )
                 text = (response.text or "").strip()
                 if text:
+                    self._gemini_model_ok = model_name
                     return text
             except Exception as e:
                 last_ex = e

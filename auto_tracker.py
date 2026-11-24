@@ -219,7 +219,8 @@ class AutoGameTracker:
             with stream:
                 while not self._stop_event.is_set():
                     # Bot konuşuyorsa kendi sesini dinlememesi için bekle (Self-Deafening)
-                    if self.bot.audio.is_speaking:
+                    # Bot konuşuyorsa ya da kullanıcı bas-konuş ile kayıt yapıyorsa VAD susar
+                    if self.bot.audio.is_speaking or getattr(self.bot.audio, "is_recording", False):
                         time.sleep(0.08)
                         is_speaking = False
                         speech_frames = []
@@ -373,7 +374,7 @@ class AutoGameTracker:
         groups: Dict[str, int] = {}
         order: List[str] = []
         for e in enemies:
-            name = e.get("loc") or " ".join(x for x in (e.get("dir"), e.get("dist_label")) if x) or "?"
+            name = e.get("loc") or " ".join(x for x in (e.get("dir"), e.get("dist_label")) if x) or {"en": "on radar", "ru": "на радаре"}.get(lang, "radarda")
             if name not in groups:
                 order.append(name)
             groups[name] = groups.get(name, 0) + 1
@@ -493,11 +494,7 @@ class AutoGameTracker:
         if moves:
             word = {"en": "moving", "ru": "идут"}.get(lang, "geçiyor")
             core += f" ({word} {', '.join(moves[:2])})"
-        cfg = load_config()
-        # Absürt kuyruk yalnızca ilk görmede; hareket infosu net kalsın
-        if not moves and cfg.get("absurd_tails", True) and random.random() < float(cfg.get("absurd_tail_chance", 0.35)):
-            pool = self._RADAR_TAILS.get(lang, self._RADAR_TAILS["tr"])
-            core = f"{core} - {random.choice(pool)}"
+        # Info net kalır: sonuna espri eklenmez (eski "absürt kuyruk" infoyu okunmaz yapıyordu)
         return core
 
     async def _emit(self, text: str, label: str, type_chat: bool = True, speak: bool = True):
@@ -708,11 +705,14 @@ class AutoGameTracker:
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
         if not my_name or my_name.lower() in ("ben", "player", ""):
             my_name = "Alucard"
-        loc = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
+        # Konum yalnızca biliniyorsa kullanılır; bilinmiyorsa konumlu hazır cevaplar atlanır
+        loc = cs2_util.get_localized_callout(self.my_last_loc, lang=lang) if self.my_last_loc else ""
+        enemy_loc = self.get_enemy_callout(lang=lang)
+        b_raw = self.last_gsi_state.get("bomb_loc") or ""
 
         if lang == "tr":
-            if has_word(lower, ["drop", "silah at", "para yok", "silah ver", "bana al"]):
-                quick_reply = f"{sender} tabanca bıraktım kanka, idare et."
+            if False:
+                pass
             elif has_word(lower, ["rush a", "a rush", "a push", "a git"]):
                 quick_reply = f"Tamamdır {sender}, A'ya akıyoruz flashlayıp girin."
             elif has_word(lower, ["rush b", "b rush", "b push", "b git"]):
@@ -721,11 +721,11 @@ class AutoGameTracker:
                 quick_reply = f"Geliyorum {sender}, A açısını tutun düşmeyin!"
             elif has_word(lower, ["b gel", "b gelin", "b de adam"]):
                 quick_reply = f"Geliyorum {sender}, dayan B'ye dönüyorum!"
-            elif has_word(lower, ["bomba", "c4", "nereye kurdu", "plant"]):
-                b_loc = cs2_util.get_localized_callout(self.last_gsi_state.get("bomb_loc") or loc, lang=lang)
-                quick_reply = f"{sender} bomba {b_loc} tarafında, birlikte oynayın!"
-            elif has_word(lower, ["nerede", "nerde", "info", "nerdeler", "ses var mı"]):
-                quick_reply = f"{sender} ben {loc} tutuyorum, benim taraf temiz."
+            elif b_raw and has_word(lower, ["bomba", "c4", "nereye kurdu", "plant"]):
+                b_loc = cs2_util.get_localized_callout(b_raw, lang=lang)
+                quick_reply = f"{sender} bomba {b_loc}."
+            elif enemy_loc and has_word(lower, ["nerede", "nerde", "info", "nerdeler", "ses var mı"]):
+                quick_reply = f"{sender} düşman {enemy_loc}."
             elif has_word(lower, ["helal", "adamsın", "güzel vuruş", "eline sağlık", "krall"]):
                 quick_reply = f"Eyvallah {sender}, böyle devam ediyoruz!"
             elif has_word(lower, ["save", "eco", "alma", "silah sakla"]):
@@ -735,29 +735,29 @@ class AutoGameTracker:
             elif has_word(lower, ["sa", "selam", "merhaba"]):
                 quick_reply = f"Aleykümselam {sender}, hoş geldin."
             elif has_word(lower, ["pus", "bekle", "çıkma", "peekleme"]):
-                quick_reply = f"Tamamdır {sender}, {loc} açısını tuttum beklemedeyim."
+                quick_reply = f"Tamamdır {sender}, beklemedeyim."
             elif has_word(lower, ["ez", "kolay", "noob", "bot", "çöp"]):
                 quick_reply = f"Oyun daha bitmedi {sender}, scoreboard'a bakıp konuşalım."
         elif lang == "ru":
-            if has_word(lower, ["drop", "дроп", "дай оружие", "скинь"]):
-                quick_reply = f"{sender} скинул пистолет, играй аккуратно."
+            if False:
+                pass
             elif has_word(lower, ["rush a", "раш а"]):
                 quick_reply = f"Принял {sender}, рашим А с флешками!"
             elif has_word(lower, ["rush b", "раш б"]):
                 quick_reply = f"Погнали {sender}, выходим на Б!"
-            elif has_word(lower, ["где", "инфо", "шаги"]):
-                quick_reply = f"{sender} держу {loc}, у меня чисто."
+            elif enemy_loc and has_word(lower, ["где", "инфо", "шаги"]):
+                quick_reply = f"{sender} враг {enemy_loc}."
             elif has_word(lower, ["хорош", "красава", "красиво"]):
                 quick_reply = f"Спасибо {sender}, продолжаем раунд!"
         else:
-            if has_word(lower, ["drop", "buy me", "need gun", "drop me", "buy"]):
-                quick_reply = f"Dropped a pistol {sender}, make it count."
+            if False:
+                pass
             elif has_word(lower, ["rush a", "push a"]):
                 quick_reply = f"Copy that {sender}, rushing A with utility!"
             elif has_word(lower, ["rush b", "push b"]):
                 quick_reply = f"On it {sender}, rushing B together!"
-            elif has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
-                quick_reply = f"{sender} holding {loc}, my side is clear."
+            elif enemy_loc and has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
+                quick_reply = f"{sender} enemy {enemy_loc}."
             elif has_word(lower, ["nice", "wp", "good job", "clean"]):
                 quick_reply = f"Thanks {sender}, let's keep winning."
             elif has_word(lower, ["save", "eco"]):
@@ -884,9 +884,11 @@ class AutoGameTracker:
 
             reply = strip_name_prefix(reply)
             if reply:
-                if self.bot.text_enabled:
-                    self.bot.type_in_game_chat(reply)
-                if self.bot.voice_enabled:
+                # Tek kanal: sesli konuşmaya sesli cevap (ses kapalıysa takım chatine yazı)
+                do_type, do_speak = self.bot.deliver_mode("talk")
+                if do_type:
+                    self.bot.type_in_game_chat(reply, team_only=True)
+                if do_speak:
                     await self.bot.audio.speak_text(reply)
                 else:
                     self.bot.audio.set_state("idle")
@@ -909,47 +911,33 @@ class AutoGameTracker:
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
         if not my_name or my_name.lower() in ("ben", "player", ""):
             my_name = "Alucard"
-        loc = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
-        bomb_loc = cs2_util.get_localized_callout(self.last_gsi_state.get("bomb_loc") or loc, lang=lang)
+        # Sadece bilinen veri: düşman radarda görünmüyorsa / bomba konumu yoksa hazır cevap yok,
+        # soru AI'ye gider (eskiden "Mid tutuyorum", "tabanca attım" gibi uydurma cevaplar dönüyordu)
+        enemy_loc = self.get_enemy_callout(lang=lang)
+        b_raw = self.last_gsi_state.get("bomb_loc") or ""
+        bomb_loc = cs2_util.get_localized_callout(b_raw, lang=lang) if b_raw else ""
 
-        # 1. Hızlı Türkçe Niyetler (Ultra kısa, 5-8 kelime, gerçek konumlu)
         if lang == "tr":
-            if has_word(lower, ["drop", "silah at", "para yok", "silah ver", "bana al"]):
-                return f"Tabanca attım kanka, idare et."
-            elif has_word(lower, ["bomba nerede", "bomba nerde", "c4 nerde", "c4 nerede"]):
-                return f"Bomba {bomb_loc} tarafında beyler, dikkat!"
-            elif has_word(lower, ["nerede", "nerdeler", "nerde", "info ver", "ses var mı"]):
-                return f"{loc} tarafını tutuyorum beyler, gözüm açık."
+            if bomb_loc and has_word(lower, ["bomba nerede", "bomba nerde", "c4 nerde", "c4 nerede"]):
+                return f"Bomba {bomb_loc}!"
+            elif enemy_loc and has_word(lower, ["nerede", "nerdeler", "nerde", "info ver", "ses var mı"]):
+                return f"Düşman {enemy_loc}!"
             elif has_word(lower, ["helal", "adamsın", "güzel vuruş", "eline sağlık", "krall"]):
-                return f"Eyvallah kral, devam ediyoruz!"
-            elif has_word(lower, ["kolsuz", "bot", "oynama", "çöp", "noob"]):
-                return f"Sıkıntı yok kanka, oyuna odaklanalım."
-            elif has_word(lower, ["oy oy", "eyvah", "off", "ulan", "hay aksi"]):
-                return f"Sıkıntı yok kanka, toparlarız devam et."
+                return "Eyvallah kral, devam!"
         elif lang == "ru":
-            # 2. Hızlı Rusça Niyetler
-            if has_word(lower, ["drop", "дроп", "дай оружие", "денег нет", "купи"]):
-                return f"Дропнул пистолет бро, держи."
-            elif has_word(lower, ["где бомба", "где пачка"]):
-                return f"Бомба на {bomb_loc}, пацаны!"
-            elif has_word(lower, ["где", "инфа", "инфу", "шаги", "откуда"]):
-                return f"Держу {loc}, чекайте углы пацаны."
-            elif has_word(lower, ["красава", "хорош", "молодец", "гг"]):
-                return f"Спасибо бро, тащим дальше!"
-            elif has_word(lower, ["бот", "нуб", "рак", "удаляй"]):
-                return f"На свой счёт посмотри, чемпион."
+            if bomb_loc and has_word(lower, ["где бомба", "где пачка"]):
+                return f"Бомба {bomb_loc}!"
+            elif enemy_loc and has_word(lower, ["где", "инфа", "инфу", "шаги", "откуда"]):
+                return f"Враг {enemy_loc}!"
+            elif has_word(lower, ["красава", "хорош", "молодец"]):
+                return "Спасибо бро, тащим дальше!"
         else:
-            # 3. Hızlı İngilizce Niyetler
-            if has_word(lower, ["drop", "buy me", "need a gun", "no money", "drop me", "buy"]):
-                return f"Dropped a pistol, make it count."
-            elif has_word(lower, ["where is bomb", "bomb where"]):
-                return f"Bomb is at {bomb_loc} team!"
-            elif has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
-                return f"Holding {loc} right now, watch crosshairs."
+            if bomb_loc and has_word(lower, ["where is bomb", "bomb where"]):
+                return f"Bomb {bomb_loc}!"
+            elif enemy_loc and has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
+                return f"Enemy {enemy_loc}!"
             elif has_word(lower, ["nice", "wp", "good job", "clutch", "clean"]):
-                return f"Thanks team, let's keep winning."
-            elif has_word(lower, ["bot", "trash", "noob", "uninstall"]):
-                return f"Check scoreboard before talking champ."
+                return "Thanks, let's keep it rolling."
 
         # Özel kelime yoksa AI'den ultra kısa yanıt al
         raw_r = await self.bot.brain.generate_response(text)
@@ -1168,13 +1156,17 @@ class AutoGameTracker:
         bomb_obj = data.get("bomb", {})
         bomb_state = bomb_obj.get("state") or round_info.get("bomb", "")
         bomb_pos = bomb_obj.get("position", "")
-        bomb_loc = (
-            cs2_util.resolve_bomb_site(map_name, bomb_pos, lang=lang)
-            or cs2_util.resolve_cs2_callout(map_name, bomb_pos, lang=lang)
-            or cs2_util.get_localized_callout(self.last_gsi_state.get("bomb_loc", ""), lang=lang)
-            or cs2_util.get_localized_callout(self.my_last_loc, lang=lang)
-            or cs2_util.get_localized_callout("A Site", lang=lang)
-        )
+        # Bomba konumu yalnızca GSI bomba pozisyonundan: bilinmiyorsa boş kalır
+        # (eskiden kendi konumuna ya da "A Site"a düşüyordu -> yanlış bomba infosu)
+        bomb_loc = ""
+        if bomb_pos:
+            bomb_loc = (
+                cs2_util.resolve_bomb_site(map_name, bomb_pos, lang=lang)
+                or cs2_util.resolve_cs2_callout(map_name, bomb_pos, lang=lang)
+                or ""
+            )
+        elif bomb_state in ("planted", "defusing"):
+            bomb_loc = self.last_gsi_state.get("bomb_loc", "") or ""
         round_phase = round_info.get("phase", "")
         win_team = round_info.get("win_team", "")
         map_name = map_info.get("name", "")
@@ -1474,11 +1466,11 @@ class AutoGameTracker:
                     event_text = pick_event_phrase(dis_pool, lang, us=current_team_living, them=current_enemy_living)
                     action_type = "MAN_DISADVANTAGE"
         # OLAY 6: EL ORTASI - BOMBA DURUMLARI (Gerçek A/B Site Tespiti, Dropped, Defusing, Planted, Defused)
-        elif mprof["bomb"] and bomb_state == "dropped" and last_b != "dropped" and cooled and ("ct" in my_team.lower()):
+        elif mprof["bomb"] and bomb_state == "dropped" and last_b != "dropped" and cooled and bomb_loc and ("ct" in my_team.lower()):
             from fallback_pool import BOMB_DROPPED_POOL, pick_event_phrase
             event_text = pick_event_phrase(BOMB_DROPPED_POOL, lang, loc=bomb_loc)
             action_type = "BOMB_DROPPED"
-        elif mprof["bomb"] and bomb_state == "defusing" and last_b != "defusing" and cooled:
+        elif mprof["bomb"] and bomb_state == "defusing" and last_b != "defusing" and cooled and bomb_loc:
             is_t = "t" in my_team.lower() and "c" not in my_team.lower()
             from fallback_pool import BOMB_DEFUSING_T_POOL, BOMB_DEFUSING_CT_POOL, pick_event_phrase
             def_pool = BOMB_DEFUSING_T_POOL if is_t else BOMB_DEFUSING_CT_POOL
@@ -1487,14 +1479,18 @@ class AutoGameTracker:
         elif mprof["bomb"] and bomb_state == "planted" and last_b != "planted" and cooled:
             import random
             from fallback_pool import BOMB_PLANTED_POOL
-            loc_val = cs2_util.get_localized_callout(bomb_loc or self.my_last_loc or "A Site", lang=lang)
             team_key = "t" if ("t" in my_team.lower() and "c" not in my_team.lower()) else "ct"
-            pool = BOMB_PLANTED_POOL.get(team_key, BOMB_PLANTED_POOL["ct"]).get(lang, BOMB_PLANTED_POOL["ct"]["tr"])
-            template = random.choice(pool)
-            try:
-                event_text = template.format(name=my_name, loc=loc_val)
-            except Exception:
-                event_text = template.replace("{name}", my_name).replace("{loc}", loc_val)
+            if bomb_loc:
+                loc_val = cs2_util.get_localized_callout(bomb_loc, lang=lang)
+                pool = BOMB_PLANTED_POOL.get(team_key, BOMB_PLANTED_POOL["ct"]).get(lang, BOMB_PLANTED_POOL["ct"]["tr"])
+                template = random.choice(pool)
+                try:
+                    event_text = template.format(name=my_name, loc=loc_val)
+                except Exception:
+                    event_text = template.replace("{name}", my_name).replace("{loc}", loc_val)
+            else:
+                # Site bilinmiyor: yanlış site söylemek yerine kısa uyarı
+                event_text = {"en": "Bomb planted!", "ru": "Бомба установлена!"}.get(lang, "Bomba kuruldu!")
             tip = cs2_context.bomb_site_tip(map_name, my_team, bomb_loc, lang)
             if tip:
                 event_text = tip  # haritaya özel retake / post-plant planı genel cümleden daha işe yarar
@@ -1502,7 +1498,7 @@ class AutoGameTracker:
         elif mprof["bomb"] and bomb_state == "defused" and last_b != "defused" and cooled:
             import random
             from fallback_pool import BOMB_DEFUSED_POOL
-            loc_val = cs2_util.get_localized_callout(bomb_loc or self.my_last_loc or "A Site", lang=lang)
+            loc_val = cs2_util.get_localized_callout(bomb_loc, lang=lang) if bomb_loc else ""
             team_key = "t" if ("t" in my_team.lower() and "c" not in my_team.lower()) else "ct"
             pool = BOMB_DEFUSED_POOL.get(team_key, BOMB_DEFUSED_POOL["ct"]).get(lang, BOMB_DEFUSED_POOL["ct"]["tr"])
             template = random.choice(pool)
@@ -1775,6 +1771,79 @@ class AutoGameTracker:
                                      "time": time.strftime("%H:%M:%S"), "audio_url": ""})
         return reply
 
+    # Taktik info cümleleri: kısa, net, uydurmasız. {loc} yalnızca bilinen konumla doldurulur.
+    _TAC_LINES = {
+        "rotate": {
+            "tr": ("Rotate {loc}, yardım lazım!", "Rotate, yardım lazım!"),
+            "en": ("Rotate {loc}, need help!", "Rotate, need help!"),
+            "ru": ("Стяжка на {loc}, нужна помощь!", "Стяжка, нужна помощь!"),
+        },
+        "clear": {
+            "tr": ("{loc} temiz.", "Burası temiz."),
+            "en": ("{loc} clear.", "Clear here."),
+            "ru": ("{loc} чисто.", "Тут чисто."),
+        },
+        "status": {
+            "tr": ("{loc}, {hp} HP.", "{hp} HP kaldı."),
+            "en": ("{loc}, {hp} HP.", "{hp} HP left."),
+            "ru": ("{loc}, {hp} ХП.", "Осталось {hp} ХП."),
+        },
+        "rush": {
+            "tr": ("{loc} rush, takaslı girin!", "Rush, takaslı girin!"),
+            "en": ("Rush {loc}, trade the entry!", "Rush, trade the entry!"),
+            "ru": ("Раш {loc}, разменивайте!", "Раш, разменивайте!"),
+        },
+        "hold": {
+            "tr": ("Açılmayın, {loc} tutun.", "Açılmayın, açıları tutun."),
+            "en": ("Don't peek, hold {loc}.", "Don't peek, hold angles."),
+            "ru": ("Не пикайте, держим {loc}.", "Не пикайте, держим углы."),
+        },
+    }
+
+    def _compose_tactical_callout(self, kind: str, lang: str, loc: str, map_name: str, pos_str: str) -> str:
+        lang = lang if lang in ("tr", "en", "ru") else "tr"
+        st = self.last_gsi_state
+
+        if kind == "enemy":
+            if not loc:
+                return ""
+            return {"en": f"Enemy {loc}!", "ru": f"Враг {loc}!"}.get(lang, f"Düşman {loc}!")
+
+        if kind == "bomb":
+            bomb = (st.get("bomb") or "").lower()
+            b_raw = st.get("bomb_loc") or ""
+            b_loc = cs2_util.get_localized_callout(b_raw, lang=lang) if b_raw else ""
+            left = st.get("bomb_left")
+            if bomb in ("planted", "defusing"):
+                where = (f": {b_loc}" if lang == "tr" else f" {b_loc}") if b_loc else ""
+                secs = f", {int(left)} sn" if left is not None and lang == "tr" else (f", {int(left)}s" if left is not None else "")
+                return {"en": f"Bomb planted{where}{secs}!", "ru": f"Бомба стоит{where}{secs}!"}.get(lang, f"Bomba kuruldu{where}{secs}!")
+            if bomb == "dropped" and b_loc:
+                return {"en": f"Bomb dropped at {b_loc}.", "ru": f"Бомба упала на {b_loc}."}.get(lang, f"Bomba yerde: {b_loc}.")
+            if b_loc:
+                return {"en": f"Bomb {b_loc}.", "ru": f"Бомба {b_loc}."}.get(lang, f"Bomba {b_loc}.")
+            return ""  # bomba konumu bilinmiyor: uydurma
+
+        if kind == "eco":
+            money = st.get("money")
+            if money is None:
+                return {"en": "Eco this round, full buy next.", "ru": "Эко, в следующем фулл бай."}.get(lang, "Bu el eco, sonraki el full alım.")
+            return {"en": f"Eco, I have ${money}. Full buy next.", "ru": f"Эко, у меня {money}$. Фулл бай потом."}.get(
+                lang, f"Eco, bende {money}$ var. Sonraki el full alım.")
+
+        lines = self._TAC_LINES.get(kind)
+        if not lines:
+            return ""
+        with_loc, no_loc = lines[lang]
+        if not loc:
+            mine = self.my_last_loc or (cs2_util.resolve_cs2_callout(map_name, pos_str, lang=lang) if pos_str else "")
+            loc = cs2_util.get_localized_callout(mine, lang=lang) if mine else ""
+        hp = st.get("health")
+        if kind == "status" and hp is None:
+            hp = 100
+        tmpl = with_loc if loc else no_loc
+        return tmpl.format(loc=loc, hp=hp)
+
     async def trigger_tactical_info(self, kind: str = "enemy", source: str = "panel") -> str:
         """CS2 için 1-Tık veya kısayol ile konum/can/ekonomi tabanlı anlık taktiksel info gönderir."""
         now = time.time()
@@ -1786,9 +1855,6 @@ class AutoGameTracker:
 
         config = load_config()
         lang = config.get("ai_language", "tr").lower()
-        import random
-        from fallback_pool import COMBAT_FOOTSTEP_POOL, COMBAT_FOOTSTEP_FALLBACKS
-
         map_name = self.last_gsi_state.get("map", "")
         pos_str = self.my_last_position or self.last_gsi_state.get("position", "")
         kind_key = (kind or "enemy").lower().strip()
@@ -1809,263 +1875,21 @@ class AutoGameTracker:
                 print("[*] Düşman info atlandı: radarda/GSI'da düşman yok (uydurma yazılmadı)")
                 return ""
         elif kind_key == "rotate":
-            radar_enemy = self.get_enemy_callout(lang=lang)
-            loc = radar_enemy or cs2_util.get_localized_callout(self.my_last_loc or "A Site", lang=lang)
+            loc = self.get_enemy_callout(lang=lang)  # düşman radarda görünüyorsa oraya çağır
         else:
-            loc = cs2_util.get_localized_callout(
-                self.my_last_loc or cs2_util.resolve_cs2_callout(map_name, pos_str, lang=lang),
-                lang=lang,
-            )
-            if not loc:
-                loc = cs2_util.get_localized_callout("A Site" if ("dust2" in map_name or "mirage" in map_name) else "Mid", lang=lang)
+            loc = ""
 
-        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
-        if not my_name or my_name.lower() in ("ben", "player", ""):
-            my_name = "Alucard"
-
-        hp = self.last_gsi_state.get("health", 100)
-        money = self.last_gsi_state.get("money", 0)
-        bomb_loc = cs2_util.get_localized_callout(self.last_gsi_state.get("bomb_loc") or loc, lang=lang)
-        alive_team = self.last_gsi_state.get("alive_teammates", [])
-        teammate = random.choice(alive_team) if alive_team else ("beyler" if lang == "tr" else ("team" if lang == "en" else "пацаны"))
-        tactical_pools = {
-            "rotate": {
-                "tr": [
-                    "{loc} tarafı çok kalabalık {teammate}, acil yardıma dönün!",
-                    "{loc} üstümüze yıkılıyor {teammate}, hemen rotate atın!",
-                    "Bütün takım {loc} tarafına giriyor {teammate}, çabuk destek verin!",
-                    "{loc} tutulmuyor, çok fazla ayak sesi var {teammate}, hemen dönün!",
-                    "Tam kadro {loc} basıyorlar {teammate}, site'ı bırakmayın yardıma gelin!",
-                    "{loc} tarafında en az üç kişi var {teammate}, hızlı rotate lazım!",
-                    "Flash-smoke yağdı {loc} tarafına {teammate}, ana giriş burası çabuk dönün!",
-                    "{loc} kırılmak üzere {teammate}, diğer tarafı bırakıp yardıma gelin!",
-                    "Çok sert {loc} execute geliyor {teammate}, acil destek atın!",
-                    "{loc} hattını zorluyorlar {teammate}, hemen çapraz ateşe gelin!",
-                    "Seslerin hepsi {loc} tarafında {teammate}, vakit kaybetmeden dönün!",
-                    "{loc} girişinde yığılma var {teammate}, hızlıca buraya kayın!",
-                ],
-                "en": [
-                    "Heavy push at {loc} {teammate}, rotate fast!",
-                    "Full execute on {loc} {teammate}, we need backup right now!",
-                    "At least three pushing {loc} {teammate}, drop your spot and rotate!",
-                    "Utility pouring into {loc} {teammate}, fast rotate please!",
-                    "They are flooding {loc} {teammate}, come help hold the site!",
-                    "Multiple footsteps rushing {loc} {teammate}, rotate immediately!",
-                    "{loc} is getting overrun {teammate}, need instant support!",
-                    "Main hit is on {loc} {teammate}, rotate over and set crossfires!",
-                ],
-                "ru": [
-                    "На {loc} выход {teammate}, нужна быстрая стяжка!",
-                    "Фулл пуш на {loc} {teammate}, срочно хелпуйте!",
-                    "Раскидка летит на {loc} {teammate}, быстро стягивайтесь сюда!",
-                    "На {loc} минимум трое {teammate}, бросайте опорку и к нам!",
-                    "Жесткий заход на {loc} {teammate}, нужна помощь прямо сейчас!",
-                    "Топот по всему {loc} {teammate}, быстрая ротация!",
-                ],
-            },
-            "clear": {
-                "tr": [
-                    "{loc} tarafı tertemiz {teammate}, tek bir ayak sesi bile yok.",
-                    "{loc} boş {teammate}, diğer site'a odaklanabilirsiniz.",
-                    "{loc} kontrol edildi temiz {teammate}, ses soluk yok burada.",
-                    "{loc} tarafında kimse görünmüyor {teammate}, diğer tarafa yüklenebilirler.",
-                    "{loc} hattı tamamen sakin {teammate}, rotasyona hazır bekliyorum.",
-                    "{loc} güvenli {teammate}, buradan geçiş olmadı bilginiz olsun.",
-                    "{loc} temiz {teammate}, pusuda kimse yok rahat oynayın.",
-                    "{loc} cephesinde hareket yok {teammate}, bomba diğer tarafa gidebilir.",
-                    "{loc} açısını kontrol ettim boş {teammate}, arkanız sağlam.",
-                    "{loc} tarafında çıt çıkmıyor {teammate}, diğer girişleri sıkı tutun.",
-                    "{loc} bölgesini taradım temiz {teammate}, buradan tehdit yok.",
-                    "{loc} şu an bizde {teammate}, hiçbir temas veya ses yok.",
-                ],
-                "en": [
-                    "{loc} is completely clear {teammate}, zero footsteps here.",
-                    "No presence at {loc} {teammate}, watch the other site.",
-                    "{loc} checked and clear {teammate}, nothing showing up.",
-                    "Dead quiet at {loc} {teammate}, they must be stacking the other side.",
-                    "{loc} is safe {teammate}, holding for a fast rotate.",
-                    "Cleared {loc} corners {teammate}, nobody holding here.",
-                    "{loc} is under control {teammate}, no utility or contact.",
-                    "Nothing at {loc} {teammate}, anchor strong on the other site.",
-                ],
-                "ru": [
-                    "На {loc} чисто {teammate}, вообще никаких шагов.",
-                    "{loc} пустой {teammate}, смотрите другой плент.",
-                    "Проверил {loc}, тут никого {teammate}, играют под другую точку.",
-                    "На {loc} тишина {teammate}, готов быстро стянуться.",
-                    "{loc} полностью под контролем {teammate}, контакта нет.",
-                    "Углы на {loc} чистые {teammate}, спина в безопасности.",
-                ],
-            },
-            "status": {
-                "tr": [
-                    "{loc} tarafındayım, {hp} HP canım var {teammate}, açıyı tutuyorum.",
-                    "Şu an {loc} pozisyonundayım {teammate}, canım {hp}, ilk teması ben alırım.",
-                    "{loc} hattını kesiyorum {teammate}, {hp} canla bekliyorum.",
-                    "Ben {loc} tutuyorum {teammate}, {hp} HP var, cross'um hazır.",
-                    "{loc} kilitli bende {teammate}, {hp} canım kaldı dikkatli peekliyorum.",
-                    "{loc} noktasında pusudayım {teammate}, {hp} HP ile takas bekliyorum.",
-                    "{loc} girişini izliyorum {teammate}, can durumu {hp} HP, flash isteyebilirsiniz.",
-                    "{loc} tarafında sabit kaldım {teammate}, {hp} canım var, geçit vermem.",
-                    "{loc} açısındayım {teammate}, {hp} HP canla savunmadayım.",
-                    "{loc} bende {teammate}, {hp} HP var, yan açıya dikkat edin yeter.",
-                    "{loc} bölgesinde pozisyon aldım {teammate}, {hp} canla tutuyorum.",
-                    "{loc} tarafını gözetliyorum {teammate}, {hp} HP ile hazır bekliyorum.",
-                ],
-                "en": [
-                    "Holding {loc} with {hp} HP {teammate}, watching the cross.",
-                    "Posted up at {loc} on {hp} HP {teammate}, ready to trade.",
-                    "I have {loc} locked down {teammate}, sitting at {hp} HP.",
-                    "Playing {loc} angle with {hp} HP {teammate}, call if you need a flash.",
-                    "Anchoring {loc} right now {teammate}, {hp} HP left.",
-                    "Watching {loc} push with {hp} HP {teammate}, holding passive.",
-                    "Positioned at {loc} {teammate}, {hp} health and holding tight.",
-                    "Covering {loc} lane on {hp} HP {teammate}, got your flank.",
-                ],
-                "ru": [
-                    "Я на {loc}, у меня {hp} ХП {teammate}, держу позицию.",
-                    "Контролю {loc} с {hp} ХП {teammate}, готов под размен.",
-                    "Стою в приемке на {loc} {teammate}, {hp} здоровья.",
-                    "Закрываю {loc} {teammate}, у меня {hp} ХП, могу дать флешку.",
-                    "Держу угол на {loc} {teammate}, осталось {hp} ХП.",
-                    "Опорю {loc} {teammate}, {hp} ХП, играю аккуратно.",
-                ],
-            },
-            "eco": {
-                "tr": [
-                    "Param {money}$ {teammate}, bu el eco kalalım sonraki el tam alım yaparız!",
-                    "Bende {money}$ var {teammate}, paranızı sıfırlamayın birlikte eco yapalım.",
-                    "Ekonomi {money}$ seviyesinde {teammate}, bu tur tabanca çekip haftaya full buy girelim.",
-                    "Kasada {money}$ var {teammate}, zorlama alım yapmayın sonraki el tüfek çekelim.",
-                    "{money}$ param var {teammate}, hafif alım yapıp bombaya oynayalım.",
-                    "Ekonomiyi bozmayalım {teammate}, bende {money}$ var, tek el sabredin full buy yapacağız.",
-                    "Şu an {money}$ param var {teammate}, deagle-p250 çekip stack deneyelim.",
-                    "Takım ekonomisi için bu el tutalım {teammate}, {money}$ var bir sonraki el tam donanım çıkarız.",
-                    "Bütçe {money}$ {teammate}, gereksiz force atmayın bir sonraki el AWP ve tüfek alırız.",
-                    "Bende {money}$ birikti {teammate}, yarı alım yapıp en az iki bin dolar saklayın.",
-                    "Ekonomi kritik {teammate}, {money}$ param var, bu el pusu kurup silah düşürmeye oynayalım.",
-                    "Param {money}$ {teammate}, herkes parasını korusun sonraki raundu garantiye alalım.",
-                ],
-                "en": [
-                    "I have ${money} {teammate}, let's eco this round and full buy next!",
-                    "Sitting on ${money} {teammate}, save your cash so we have rifles next round.",
-                    "Economy is tight at ${money} {teammate}, light pistol buy and stack a site.",
-                    "Don't force {teammate}, I'm at ${money}—let's sync our buy for next round.",
-                    "Only ${money} here {teammate}, let's half-buy and hunt for exit frags.",
-                    "Save money this round {teammate}, I've got ${money}, full utility and rifles next!",
-                    "At ${money} right now {teammate}, let's play close angles with pistols.",
-                    "Keep at least two thousand {teammate}, I have ${money} for next round's full buy.",
-                ],
-                "ru": [
-                    "У меня {money}$ {teammate}, давайте эко и фулл бай в следующем!",
-                    "Денег всего {money}$ {teammate}, не форсите, копим на девайсы.",
-                    "На руках {money}$ {teammate}, берем пистолеты и стакаем точку.",
-                    "Экономика {money}$ {teammate}, сделаем сейв-раунд под фулл закуп.",
-                    "У меня {money}$ {teammate}, сыграем близкие углы и выбьем пушки.",
-                    "Оставьте минимум две тысячи {teammate}, у меня {money}$ на следующий раунд.",
-                ],
-            },
-            "bomb": {
-                "tr": [
-                    "Bomba {bomb_loc} tarafında {teammate}, hemen pozisyon alın!",
-                    "C4 {bomb_loc} bölgesinde görüldü {teammate}, bütün açıları kapatın!",
-                    "Bombayı {bomb_loc} tarafında düşürdüler {teammate}, üstünü tutun kimse alamasın!",
-                    "Dikkat {teammate}, bomba {bomb_loc} noktasında, çapraz ateş kurun!",
-                    "C4 taşıyıcısı {bomb_loc} tarafında {teammate}, bombayı kilitleyin!",
-                    "Bomba {bomb_loc} üstünde {teammate}, smoke ve molotof saklayın!",
-                    "Oyun {bomb_loc} etrafında dönecek {teammate}, bomba orada, açıları paylaşın!",
-                    "Bomba {bomb_loc} bölgesinde {teammate}, tek tek çıkmayın birlikte tutalım!",
-                    "C4 bilgisi kesin {teammate}, bomba {bomb_loc} tarafında, savunmayı sıkılaştırın!",
-                    "Bombayı {bomb_loc} yakınında gördüm {teammate}, retake için el bombalarını koruyun!",
-                    "Bomba {bomb_loc} hattında {teammate}, zaman kazanmaya oynayın!",
-                    "C4 {bomb_loc} noktasında {teammate}, bombayı görecek şekilde cross koyun!",
-                ],
-                "en": [
-                    "Bomb is at {bomb_loc} {teammate}, set up crossfires!",
-                    "C4 spotted at {bomb_loc} {teammate}, lock down the angles!",
-                    "We have bomb info at {bomb_loc} {teammate}, play off each other!",
-                    "Bomb carrier is around {bomb_loc} {teammate}, keep utility for the post-plant!",
-                    "C4 is right on {bomb_loc} {teammate}, don't give them free picks!",
-                    "Focus on {bomb_loc} {teammate}, that's where the bomb is!",
-                    "Bomb is down near {bomb_loc} {teammate}, hold the cross and trade!",
-                    "Confirmed C4 at {bomb_loc} {teammate}, play time and crossfire!",
-                ],
-                "ru": [
-                    "Бомба на {bomb_loc} {teammate}, занимайте позиции!",
-                    "Пачка засветилась на {bomb_loc} {teammate}, держите перекрестный огонь!",
-                    "Инфа сотка: бомба на {bomb_loc} {teammate}, не пикайте по одному!",
-                    "Бомба в районе {bomb_loc} {teammate}, оставьте гранаты под плент!",
-                    "С4 на {bomb_loc} {teammate}, контролируйте подходы к пачке!",
-                    "Внимание {teammate}, бомба на {bomb_loc}, играем от времени!",
-                ],
-            },
-            "rush": {
-                "tr": [
-                    "{loc} üzerinden hızlı basıyoruz {teammate}, durmak yok takaslı girin!",
-                    "Flashlarla {loc} yarıyoruz {teammate}, öndekini hemen takaslayın!",
-                    "Tam gaz {loc} rushlıyoruz {teammate}, smoke içinde beklemeyin!",
-                    "{loc} hattından içeri dalıyoruz {teammate}, birbirinize yakın oynayın!",
-                ],
-                "en": [
-                    "Rushing {loc} fast {teammate}, don't stop in the choke, trade the entry!",
-                    "Full speed into {loc} {teammate}, flash over and swing together!",
-                ],
-                "ru": [
-                    "Быстрый раш через {loc} {teammate}, не стойте в смоках, разменивайте!",
-                    "Врываемся на {loc} под флешки {teammate}, идем плотно!",
-                ],
-            },
-            "hold": {
-                "tr": [
-                    "Açılmayın beyler {teammate}, {loc} açısını tutup cross bekleyin!",
-                    "Peeklemeyin sakiniz {teammate}, {loc} tarafına oturup takas bekleyelim!",
-                    "Pusudayız {teammate}, sabırlı oynayın üstümüze gelmelerini bekleyelim!",
-                    "Gereksiz açılmayın {teammate}, {loc} hattını kitleyip zaman oynayalım!",
-                ],
-                "en": [
-                    "Don't peek team, hold your angles at {loc} and wait!",
-                    "Play passive {teammate}, sit on {loc} crossfires and trade!",
-                ],
-                "ru": [
-                    "Не пикайте пацаны {teammate}, держим кросс на {loc}!",
-                    "Играем от дефа {teammate}, ждем их выход на {loc}!",
-                ],
-            },
-        }
-
-        try:
-            from en_lines import EN_TACTICAL
-            for _k, _lines in EN_TACTICAL.items():
-                if _k in tactical_pools:
-                    tactical_pools[_k]["en"] = _lines
-        except Exception:
-            pass
-        if kind_key in tactical_pools:
-            lang_pool = tactical_pools[kind_key].get(lang, tactical_pools[kind_key]["tr"])
-        else:
-            pool = COMBAT_FOOTSTEP_POOL.get(lang, COMBAT_FOOTSTEP_POOL["tr"])
-            fallbacks = COMBAT_FOOTSTEP_FALLBACKS.get(lang, COMBAT_FOOTSTEP_FALLBACKS["tr"])
-            lang_pool = pool + fallbacks
-
+        # Kısa ve SADECE gerçek veriye dayalı info. Bilinmeyen konum/bomba/kişi sayısı
+        # uydurulmaz; gerekli veri yoksa info atlanır ya da konumsuz kısa haliyle gider.
+        callout = self._compose_tactical_callout(kind_key, lang, loc, map_name, pos_str)
+        if not callout:
+            self.bot._broadcast({"type": "info_skipped", "reason": "Bu info için oyundan veri yok"})
+            print(f"[*] Taktik info atlandı ({kind_key}): oyundan yeterli veri yok")
+            return ""
         last_callout = getattr(self, "_last_tactical_callout", "")
-        candidates = []
-        for tmpl in lang_pool:
-            try:
-                rendered = tmpl.format(name=my_name, loc=loc, teammate=teammate, hp=hp, money=money, bomb_loc=bomb_loc)
-            except Exception:
-                rendered = (
-                    tmpl.replace("{name}", str(my_name))
-                    .replace("{loc}", str(loc))
-                    .replace("{teammate}", str(teammate))
-                    .replace("{hp}", str(hp))
-                    .replace("{money}", str(money))
-                    .replace("{bomb_loc}", str(bomb_loc))
-                )
-            rendered = strip_name_prefix(rendered)
-            candidates.append(rendered)
-
-        non_repeat = [c for c in candidates if c != last_callout]
-        callout = random.choice(non_repeat if non_repeat else candidates)
+        if callout == last_callout and now - getattr(self, "_last_tactical_time", 0) < 6.0:
+            return ""  # aynı info art arda gitmesin
+        self._last_tactical_time = now
         self._last_tactical_callout = callout
 
         # Tek kanal: taktik info yazılır (yazı kapalıysa sesli söylenir)
@@ -2081,7 +1905,7 @@ class AutoGameTracker:
             self.bot.audio.set_state("idle")
 
         voice_Param = f"&voice={urllib.parse.quote(used_voice)}" if used_voice else ""
-        print(f"[*] CS2 Taktik İnfo ({kind_key}/{source}) [Oyuncu: {my_name}, Konum: {loc}, Ses: {used_voice or 'varsayılan'}]: {callout}")
+        print(f"[*] CS2 Taktik İnfo ({kind_key}/{source}) [Konum: {loc or '-'}, Ses: {used_voice or 'varsayılan'}]: {callout}")
         self.bot.append_history({
             "user": f"[CS2 İnfo: {kind_key.upper()}]",
             "bot": callout,

@@ -67,6 +67,14 @@ Ses hoparlöre değil sanal mikrofona gitmeli. Uygulama Voicemod / VB-Cable / Vo
 
 ---
 
+## Sohbet (yazarak veya sesle)
+
+Paneldeki sohbet kutusuna yaz ya da 🎤'a bas: AI anında cevap verir, cevap ekranda hemen görünür ve sesli cevap açıksa arkada okunur. **Aynen söyle** modunda yazdığın cümle olduğu gibi okunur, **Oyuna** işaretliyse cevap oyun sohbetine de yazılır. Cevap tarzı varsayılanı **Komik + Argo**.
+
+## Eylem çarkı
+
+Oyunda **Alt+Z**: fareyi bir yöne çekip tıkla ya da **1–8** tuşuna bas (çark açıkken bu tuşlar oyuna gitmez), ESC kapatır. Panelde üstteki **Çark** butonu aynı çarkı sayfa içinde açar.
+
 ## Kısayollar
 
 | Tuş | İş |

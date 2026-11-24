@@ -71,6 +71,11 @@ class ConfigModel(BaseModel):
 class SpeakModel(BaseModel):
     text: str
 
+class ChatModel(BaseModel):
+    text: str
+    mode: str = "ai"        # ai: AI cevaplar · say: aynen söyle
+    to_game: bool = False   # cevabı oyun sohbetine de yaz
+
 class SoundboardModel(BaseModel):
     key: str
 
@@ -165,6 +170,13 @@ async def speak(model: SpeakModel):
         raise HTTPException(status_code=400, detail="Metin boş olamaz")
     asyncio.create_task(bot_service.speak_phrase(model.text.strip()))
     return {"status": "success"}
+
+@app.post("/api/chat")
+async def chat_endpoint(model: ChatModel):
+    if not model.text.strip():
+        raise HTTPException(status_code=400, detail="Mesaj boş olamaz")
+    result = await bot_service.chat(model.text, mode=model.mode, to_game=model.to_game)
+    return {"status": "success", **result}
 
 @app.post("/api/soundboard")
 async def soundboard(model: SoundboardModel):
@@ -458,6 +470,20 @@ async def wheel_page():
     if wheel_file.exists():
         return FileResponse(str(wheel_file))
     return JSONResponse({"message": "Action Wheel yok"})
+
+class WheelFireModel(BaseModel):
+    kind: str
+
+@app.get("/api/wheel/items")
+async def api_wheel_items():
+    from action_wheel_bridge import WHEEL_ITEMS
+    return {"items": WHEEL_ITEMS}
+
+@app.post("/api/wheel/fire")
+async def api_wheel_fire(model: WheelFireModel):
+    from action_wheel_bridge import fire_wheel_item
+    text = await fire_wheel_item(model.kind)
+    return {"status": "success" if text else "skipped", "kind": model.kind, "text": text}
 
 @app.post("/api/wheel/toggle")
 async def api_wheel_toggle():
