@@ -68,6 +68,7 @@ class ConfigModel(BaseModel):
     info_noise: Optional[str] = None
     radar_auto_callouts: Optional[bool] = None
     footstep_detect: Optional[bool] = None
+    team_voice_listen: Optional[bool] = None
     footstep_device_name: Optional[str] = None
 
 class SpeakModel(BaseModel):
@@ -311,6 +312,12 @@ async def radar_debug_endpoint():
         player_forward=t.my_forward,
         lang=lang,
     )
+
+@app.get("/api/team_voice/status")
+async def team_voice_status():
+    """Takım sesi dinleme durumu: aygıt, duyulan parça sayısı, son duyulan/cevap, son kare ölçümü."""
+    cfg = load_config()
+    return {"enabled": bool(cfg.get("team_voice_listen", False)), **bot_service.tracker.team_voice_status}
 
 @app.get("/api/footsteps/debug")
 async def footsteps_debug_endpoint(seconds: float = 30.0):

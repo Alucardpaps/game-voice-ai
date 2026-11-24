@@ -3,6 +3,7 @@ import json
 from typing import Any, Dict
 from paths import app_dir
 from footstep_detector import DEFAULTS as FOOTSTEP_DEFAULTS
+from voice_listener import DEFAULTS as TEAM_VOICE_DEFAULTS
 
 CONFIG_FILE = app_dir() / "config.json"
 
@@ -63,6 +64,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # Eşikler sentetik sinyalle ayarlandı, oyunda /api/footsteps/debug ile kalibre edin.
     "footstep_detect": False,
     **FOOTSTEP_DEFAULTS,
+    **TEAM_VOICE_DEFAULTS,
 }
 
 _cache: Dict[str, Any] = {"mtime": None, "data": None}

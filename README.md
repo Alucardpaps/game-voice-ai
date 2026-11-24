@@ -71,6 +71,15 @@ Ses hoparlöre değil sanal mikrofona gitmeli. Uygulama Voicemod / VB-Cable / Vo
 
 Paneldeki sohbet kutusuna yaz ya da 🎤'a bas: AI anında cevap verir, cevap ekranda hemen görünür ve sesli cevap açıksa arkada okunur. **Aynen söyle** modunda yazdığın cümle olduğu gibi okunur, **Oyuna** işaretliyse cevap oyun sohbetine de yazılır. Cevap tarzı varsayılanı **Komik + Argo**.
 
+## Takım arkadaşlarını dinleme
+
+Paneldeki **🎧 Takımı dinle** açıkken uygulama kulaklığına giden oyun sesini dinler. Takım arkadaşlarının konuşmasını silah/ayak sesinden ayırır, yazıya çevirir ve AI cevap verir. Sohbette "🎧 takım" etiketiyle görünür.
+
+- Bot konuşurken ve hemen sonrasında dinlemez (kendi sesine cevap vermesin diye); kendi cümlesi geri duyulursa yok sayılır.
+- İki cevap arasında en az 6 sn (`team_voice_cooldown`). Arada duyulanlar yine de sohbete yazılır.
+- Durum: `http://127.0.0.1:8000/api/team_voice/status` (aygıt, duyulan parça sayısı, son duyulan ve cevap).
+- Eşikler `config.json`'da `team_voice_*` anahtarlarıyla ayarlanır. Oyun müziği de konuşma sanılabilir; menüde kapatmak ya da kısmak iyi olur.
+
 ## Eylem çarkı
 
 Oyunda **Alt+Z**: fareyi bir yöne çekip tıkla ya da **1–8** tuşuna bas (çark açıkken bu tuşlar oyuna gitmez), ESC kapatır. Panelde üstteki **Çark** butonu aynı çarkı sayfa içinde açar.

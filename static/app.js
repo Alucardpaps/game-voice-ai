@@ -172,7 +172,10 @@ function renderItem(item) {
     } else {
         const idx = item.source === "text" ? pending.indexOf(user) : -1;
         if (idx >= 0) pending.splice(idx, 1); // zaten ekranda
-        else if (user) frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, item.source === "text" ? time : `🎤 duyulan · ${time}`));
+        else if (user) {
+            const meta = item.source === "text" ? time : (item.source === "team" ? `🎧 takım · ${time}` : `🎤 duyulan · ${time}`);
+            frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, meta));
+        }
         if (item.bot) frag.appendChild(bubble("bot", item.bot, time, item.audio_url));
         hideTyping();
     }
@@ -287,6 +290,10 @@ function bindUi() {
     flip("toggle-text-output", "/api/text_output/toggle", "text_output_enabled", "💬 Oyuna yazma açık", "Oyuna yazma kapalı");
     flip("toggle-auto-mode", "/api/auto_mode/toggle", "auto_mode", "⚡ Canlı takip açık", "Canlı takip kapalı");
 
+    $("toggle-team-voice").addEventListener("change", (e) =>
+        saveCfg({ team_voice_listen: e.target.checked },
+            e.target.checked ? "🎧 Takım arkadaşları dinleniyor" : "Takım dinleme kapalı"));
+
     $("persona-select").addEventListener("change", (e) => {
         const label = e.target.selectedOptions[0].textContent;
         saveCfg({ selected_persona: e.target.value }, `Cevap tarzı: ${label}`);
@@ -366,6 +373,7 @@ async function loadConfig() {
     $("toggle-auto-switch").checked = cfg.auto_switch_game !== false;
     setChecked("toggle-voice-playback", cfg.voice_playback_enabled !== false);
     setChecked("toggle-text-output", cfg.text_output_enabled !== false);
+    setChecked("toggle-team-voice", !!cfg.team_voice_listen);
 
     if (cfg.xai_api_key_masked) $("setting-xai-key").placeholder = `Kayıtlı: ${cfg.xai_api_key_masked}`;
     if (cfg.gemini_api_key_masked) $("setting-api-key").placeholder = `Kayıtlı: ${cfg.gemini_api_key_masked}`;
