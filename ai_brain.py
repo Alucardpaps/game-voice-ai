@@ -478,6 +478,33 @@ def _short_error(e: Exception) -> str:
     return (msg[:220] + "…") if len(msg) > 220 else msg
 
 
+_DNS_WARM_STARTED = False
+
+
+def start_dns_warmer(hosts=("generativelanguage.googleapis.com", "api.x.ai", "www.google.com",
+                            "speech.platform.bing.com"), every: float = 60.0) -> None:
+    """Bu bilgisayarda DNS çözümlemesi arada 15 sn sürüyor (ölçüldü). AI/ses sunucularının
+    adresleri arka planda düzenli çözülür; önbellek sıcak kalır, gecikme cevabın önüne çıkmaz."""
+    global _DNS_WARM_STARTED
+    if _DNS_WARM_STARTED:
+        return
+    _DNS_WARM_STARTED = True
+    import socket
+    import threading
+    import time as _t
+
+    def _loop():
+        while True:
+            for h in hosts:
+                try:
+                    socket.getaddrinfo(h, 443)
+                except Exception:
+                    pass
+            _t.sleep(every)
+
+    threading.Thread(target=_loop, daemon=True, name="dns-warmer").start()
+
+
 class AIBrain:
     def __init__(self):
         self.history: List[Dict[str, str]] = []
@@ -493,6 +520,7 @@ class AIBrain:
         self._xai_model_ok: Optional[str] = None
         self._gemini_model_ok: Optional[str] = None
         self._init_client()
+        start_dns_warmer()
 
     def _init_client(self):
         config = load_config()

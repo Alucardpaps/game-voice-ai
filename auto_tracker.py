@@ -985,8 +985,6 @@ class AutoGameTracker:
 
         raw_channel = (m.group(1) or "").upper()
         is_enemy_or_all = raw_channel in ("[ALL]", "[HERKES]")
-        if is_enemy_or_all and not load_config().get("enemy_banter_enabled", True):
-            return  # karşı takım / all chat ile dalaşma kapalı
 
         chat_body = m.group(2).strip()
         if ":" not in chat_body:
@@ -1038,16 +1036,30 @@ class AutoGameTracker:
             return
 
         now = time.time()
-        # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı). Eskiden tek ortak sayaç vardı:
-        # biri yazınca 8 sn boyunca başka oyuncuların mesajları da sessizce kayboluyordu.
+        cfg = load_config()
+        lang = (cfg.get("ai_language") or "tr").lower()
+        source = "allchat" if is_enemy_or_all else "teamchat"
+        # Her mesaj cevap beklenmeden panele düşer (eskiden cevap gelene kadar görünmüyordu)
+        self.bot.append_history({"user": msg, "sender": clean_sender, "source": source, "bot": "",
+                                 "time": time.strftime("%H:%M:%S")})
+
+        # Her mesaja değil, cevap verilmeye değer olanlara cevap (chat_policy)
+        from chat_policy import chat_reply_reason
+        banter_ok = bool(cfg.get("enemy_banter_enabled", True))
+        reason = chat_reply_reason(msg, is_enemy_or_all, known_self | {my_name_lower}, lang, banter_enabled=banter_ok)
+        if is_enemy_or_all and not banter_ok:
+            reason = None  # "Rakip all chat'ine cevap ver" kapalı
+        if not reason:
+            print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}) {clean_sender}: {msg}")
+            return
+
+        # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı)
         cd = float(cs2_context.mode_profile(self.game_mode)["chat_cooldown"])
-        if is_flame(msg, (load_config().get("ai_language") or "tr").lower()):
+        if reason == "flame":
             cd *= 0.5
         last_by = getattr(self, "_last_chat_by", {})
         self._last_chat_by = last_by
         if now - last_by.get(sender_lower, 0.0) < cd:
-            self.bot.append_history({"user": msg, "sender": clean_sender, "time": time.strftime("%H:%M:%S"),
-                                     "source": "allchat" if is_enemy_or_all else "teamchat", "bot": ""})
             return
         last_by[sender_lower] = now
         self._last_chat_time = now
@@ -1159,7 +1171,11 @@ class AutoGameTracker:
                 spice = "normal"  # takım arkadaşına karşı bir kademe yumuşak
             if is_enemy_or_all or flame:
                 system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, sender_is_enemy, spice)
-                raw_reply = await self.bot.brain._complete(system, user, max_tokens=50, use_history=False)
+                try:
+                    raw_reply = await asyncio.wait_for(
+                        self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
+                except asyncio.TimeoutError:
+                    raw_reply = ""  # aşağıda hazır cevaba düşer
             else:
                 if lang == "en":
                     prompt = (
@@ -1173,7 +1189,10 @@ class AutoGameTracker:
                         f"CS2 ({cs2_context.map_display(ctx['map'])}) oyununda takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. "
                         f"Ona en fazla 3-6 kelimelik kısa, net ve doğal tek bir gamer cümlesiyle cevap ver."
                     )
-                raw_reply = await self.bot.brain.generate_response(prompt)
+                try:
+                    raw_reply = await asyncio.wait_for(self.bot.brain.generate_response(prompt), timeout=7.0)
+                except asyncio.TimeoutError:
+                    raw_reply = ""
             reply = (raw_reply or "").strip().strip('"')
             if not reply and (is_enemy_or_all or flame):
                 reply = cs2_context.offline_comeback(lang, sender, ctx)
@@ -1185,23 +1204,15 @@ class AutoGameTracker:
         if reply:
             if is_enemy_or_all:
                 # KARŞI TAKIM / ALL CHAT: Sadece yazılı mesajla All Chat'e gönder (say), ASLA seslendirme yapma / mikrofona basma!
-                item = {
-                    "user": msg, "sender": sender, "source": "allchat",
-                    "bot": reply,
-                    "time": time.strftime("%H:%M:%S"),
-                    "audio_url": "",
-                }
+                item = {"user": "", "sender": sender, "source": "allchat", "bot": reply,
+                        "time": time.strftime("%H:%M:%S")}
                 self.bot.append_history(item)
                 if self.bot.text_enabled:
                     self.bot.type_in_game_chat(reply, team_only=False)
             else:
                 # TAKIM İÇİ CHAT: Hem takıma say_team yaz hem de sanal mikrofondan seslendir
-                item = {
-                    "user": msg, "sender": sender, "source": "teamchat",
-                    "bot": reply,
-                    "time": time.strftime("%H:%M:%S"),
-                    "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}",
-                }
+                item = {"user": "", "sender": sender, "source": "teamchat", "bot": reply,
+                        "time": time.strftime("%H:%M:%S")}
                 self.bot.append_history(item)
                 # Takım yazıyla sordu -> tek kanal: yazıyla cevap (yazı kapalıysa sesli)
                 do_type, do_speak = self.bot.deliver_mode("info")

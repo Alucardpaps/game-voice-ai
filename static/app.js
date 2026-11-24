@@ -178,7 +178,8 @@ function renderItem(item) {
             const meta = item.source === "text" ? time : `${who}${tags[item.source] || "🎤 duyulan"} · ${time}`;
             frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, meta));
         }
-        if (item.bot) frag.appendChild(bubble("bot", item.bot, time, item.audio_url));
+        const botMeta = item.sender && !user ? `↪ ${item.sender} · ${time}` : time;
+        if (item.bot) frag.appendChild(bubble("bot", item.bot, botMeta, item.audio_url));
         hideTyping();
     }
     box.appendChild(frag);

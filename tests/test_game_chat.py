@@ -62,7 +62,33 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
 
     assert ("Skor tablosuna bak da öyle konuş kanka!", False) in typed   # rakibe all chat
     assert ("Tamam kanka, atıyorum!", True) in typed                     # takıma takım sohbeti
-    sources = [(h.get("sender"), h.get("source"), bool(h.get("bot"))) for h in history]
-    assert ("_FOGAN_", "allchat", True) in sources
-    assert ("mehmet", "teamchat", True) in sources
-    assert ("mehmet", "teamchat", False) in sources                      # soğumadaki mesaj panelde görünür
+    shown = [(h.get("sender"), h.get("source"), h.get("user")) for h in history if h.get("user")]
+    replies = [(h.get("sender"), h.get("source"), h.get("bot")) for h in history if h.get("bot")]
+    # Her mesaj panele düşer (cevap verilmeyen "hadi" dahil)
+    assert ("_FOGAN_", "allchat", "ez noobs") in shown
+    assert ("mehmet", "teamchat", "aga drop atsana") in shown
+    assert ("mehmet", "teamchat", "hadi") in shown
+    # Cevaplar ayrı satır, ses düğmesi yok
+    assert ("_FOGAN_", "allchat", "Skor tablosuna bak da öyle konuş kanka!") in replies
+    assert ("mehmet", "teamchat", "Tamam kanka, atıyorum!") in replies
+    assert len(replies) == 2
+    assert all(not h.get("audio_url") for h in history)
+
+
+def test_reply_policy():
+    from chat_policy import chat_reply_reason as r
+    me = ["alucard"]
+    # Rakip / all chat: yalnızca laf atma, selam, bize hitap
+    assert r("ez noobs", True, me, "tr") == "flame"
+    assert r("glhf", True, me, "tr") == "greeting"
+    assert r("alucard bot musun", True, me, "tr") == "mention"
+    assert r("что", True, me, "tr") is None
+    assert r("who wants to trade skins", True, me, "en") is None
+    assert r("ez noobs", True, me, "tr", banter_enabled=False) is None
+    # Takım: soru, istek, övgü; düz callout ve gürültü cevapsız
+    assert r("aga drop atsana", False, me, "tr") == "request"
+    assert r("nerede bunlar?", False, me, "tr") == "question"
+    assert r("helal kanka", False, me, "tr") == "praise"
+    assert r("b 2", False, me, "tr") is None
+    assert r("a site 3 kişi", False, me, "tr") is None
+    assert r("xd", False, me, "tr") is None
