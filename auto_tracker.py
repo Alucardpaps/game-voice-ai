@@ -33,7 +33,7 @@ class AutoGameTracker:
     # Takım sohbetine YAZILAN olaylar (geri kalanlar yalnızca sesli tepki)
     CHAT_EVENTS = {
         "RADAR", "BOMB_PLANTED", "BOMB_DROPPED", "BOMB_DEFUSING", "BOMB_DEFUSED",
-        "CLUTCH", "MAN_ADVANTAGE", "MAN_DISADVANTAGE",
+        "CLUTCH", "MAN_ADVANTAGE", "MAN_DISADVANTAGE", "HIT_INFO",
     }
 
     def __init__(self, bot_service):
@@ -133,6 +133,19 @@ class AutoGameTracker:
         self._last_burning: int = 0
         self._last_round_kills: int = 0
         self._last_round_killhs: int = 0
+
+        # Mermi/hasar takibi ve performans övgüsü (praise.py)
+        from praise import ShotTracker, PraiseWriter
+        self.shots = ShotTracker()
+        self.praise = PraiseWriter()
+        self._round_praise: int = 0          # bu el söylenen övgü sayısı (gevezeliği sınırlar)
+        self._last_mate_praise: float = 0.0
+        self._match_rounds: int = 0
+        self._match_dmg: int = 0
+        self._round_dmg: int = 0
+        self._kill_streak_rounds: int = 0    # üst üste kill alınan el
+        self._form_summary_round: int = 0
+        self._form_round_done: Any = None
         self._last_hp_alert_time: float = 0.0
         self._last_man_advantage_time: float = 0.0
         self._last_advantage_announced: bool = False
@@ -1197,6 +1210,16 @@ class AutoGameTracker:
         my_name = self.my_name or "Alucard"
         my_team = self.my_team or player_obj.get("team", "")
 
+        # Mermi/hasar takibi için aktif silah ve el içi toplam hasar (yalnızca kendimiz)
+        from praise import active_weapon
+        my_weapon: Dict[str, Any] = {}
+        my_round_dmg: Optional[int] = None
+        if my_info or (is_local_player and not p_obj_spectarget and p_obj_hp > 0):
+            src = my_info if my_info.get("weapons") else (player_obj if is_local_player else {})
+            my_weapon = active_weapon(src.get("weapons"))
+            rd = ((my_info.get("state") if my_info else player_obj.get("state")) or {}).get("round_totaldmg")
+            my_round_dmg = rd if isinstance(rd, int) else None
+
         # Oyun modu ve skor (info/dalaşma buna göre değişir)
         if map_info.get("mode"):
             self.game_mode = cs2_context.normalize_mode(map_info.get("mode", ""))
@@ -1337,6 +1360,9 @@ class AutoGameTracker:
         if map_name and map_name not in self._greeted_maps:
             self._greeted_maps.add(map_name)
             self.rivals.reset()  # yeni maç: eski dalaşma hafızası silinir
+            self._match_rounds = self._match_dmg = self._round_dmg = 0
+            self._kill_streak_rounds = 0
+            self._form_summary_round = 0
         if map_name and map_name not in getattr(self, "_greet_done", set()) and mprof.get("greet", True):
             self._greet_done = getattr(self, "_greet_done", set()) | {map_name}
             greeting = (
@@ -1421,7 +1447,16 @@ class AutoGameTracker:
 
         round_num = round_info.get("round", map_info.get("round", self.last_gsi_state.get("round", 0)))
         last_round_num = self.last_gsi_state.get("round", 0)
+        # El bittiğinde (phase -> over) maç istatistiğine ekle (round sayacının ne zaman arttığından bağımsız)
+        if round_phase == "over" and last_phase != "over":
+            self._match_rounds += 1
+            self._match_dmg += self._round_dmg
+            self._kill_streak_rounds = self._kill_streak_rounds + 1 if round_kills > 0 else 0
         if round_num != last_round_num:
+            if round_phase != "over":
+                self._round_dmg = 0
+            self._round_praise = 0
+            self.shots.reset_round()
             self._first_blood_announced = False
             self._last_advantage_announced = False
             self._last_disadvantage_announced = False
@@ -1441,53 +1476,42 @@ class AutoGameTracker:
             self._last_round_kills = 0
             self._last_round_killhs = 0
 
-        # OLAY 0.5: İLK KAN (FIRST BLOOD - Elin ilk skoru)
-        if round_phase == "live" and not self._first_blood_announced and cooled and mprof["clutch"]:
-            for sid, p in allplayers.items():
-                prev_p = self.last_allplayers.get(sid, {})
-                prev_hp = prev_p.get("state", {}).get("health", 100)
-                cur_hp = p.get("state", {}).get("health", 0)
-                if prev_hp > 0 and cur_hp == 0:
-                    p_team = (p.get("team") or "").upper()
-                    p_pos = p.get("position", "")
-                    fb_loc = cs2_util.resolve_cs2_callout(map_name, p_pos, lang=lang) or cs2_util.get_localized_callout(self.my_last_loc, lang=lang) or cs2_util.get_localized_callout("Mid", lang=lang)
-                    from fallback_pool import FIRST_BLOOD_US_POOL, FIRST_BLOOD_THEM_POOL, pick_event_phrase
-                    if p_team and my_team and p_team != my_team:
-                        self._first_blood_announced = True
-                        event_text = pick_event_phrase(FIRST_BLOOD_US_POOL, lang, loc=fb_loc)
-                        action_type = "FIRST_BLOOD"
-                        break
-                    elif p_team and my_team and p_team == my_team:
-                        self._first_blood_announced = True
-                        event_text = pick_event_phrase(FIRST_BLOOD_THEM_POOL, lang, loc=fb_loc)
-                        action_type = "FIRST_BLOOD"
-                        break
+        # Mermi/hasar takibi (kill değerlendirmesinden ÖNCE: aynı pakette atılan mermi sayılsın)
+        if current_health > 0 and round_phase == "live" and (my_weapon or my_round_dmg is not None):
+            self.shots.update(my_weapon, my_round_dmg, now)
+            if my_round_dmg is not None:
+                self._round_dmg = my_round_dmg
+        prev_enemies_alive = self.last_gsi_state.get("alive_enemies_count", 0)
+        if round_phase == "live" and not self._first_blood_announced and len(alive_enemies) < prev_enemies_alive:
+            self._first_blood_announced = True  # ilk kan oldu (genel duyuru yapılmaz, gevezelikti)
+            first_kill_of_round = True
+        else:
+            first_kill_of_round = False
 
         # OLAY 1: KENDİ KILL'İMİZ (Multi-kill, Headshot ve Konum Farkındalıklı - Respawn sahte tetiklemesini önle)
-        if current_health > 0 and last_h > 0 and current_kills > last_k and round_kills > self._last_round_kills and (now - self.last_comment_time > 2.5):
-            import random
-            from fallback_pool import (
-                pick_event_phrase,
-                ACE_POOL,
-                QUAD_KILL_POOL,
-                TRIPLE_KILL_POOL,
-                HEADSHOT_POOL,
-                SELF_KILL_POOL,
-            )
-            loc_val = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
-            vic = victim_name or ("Rakip" if lang == "tr" else ("Enemy" if lang == "en" else "Враг"))
-            is_hs = round_killhs > self._last_round_killhs
-
-            if round_kills >= 5:
-                event_text = pick_event_phrase(ACE_POOL, lang, loc=loc_val, name=my_name)
-            elif round_kills == 4:
-                event_text = pick_event_phrase(QUAD_KILL_POOL, lang, loc=loc_val, name=my_name)
-            elif round_kills == 3:
-                event_text = pick_event_phrase(TRIPLE_KILL_POOL, lang, loc=loc_val, name=my_name)
-            elif is_hs and random.random() < 0.5:
-                event_text = pick_event_phrase(HEADSHOT_POOL, lang, loc=loc_val, victim=vic, name=my_name)
+        if current_health > 0 and last_h > 0 and current_kills > last_k and round_kills > self._last_round_kills:
+            from praise import kill_praise_kind, WEAPON_LABEL
+            shot = self.shots.on_kill()
+            wname = my_weapon.get("name", "")
+            facts = {
+                "bullets": shot["bullets"],
+                "hs": round_killhs > self._last_round_killhs,
+                "weapon": wname,
+                "round_kills": round_kills,
+                "hp": current_health,
+                "entry": first_kill_of_round and prev_enemies_alive >= 5,
+            }
+            kind = kill_praise_kind(facts)
+            # Çoklu kill her zaman; diğer övgüler el başına en fazla 2 ve konuşmalar arası boşluk varsa
+            if kind and (kind == "multi" or (self._round_praise < 2 and now - self.last_comment_time > 2.5)):
+                event_text = self.praise.line(
+                    kind, lang, k=round_kills, n=shot["bullets"], hp=current_health,
+                    dmg=self._round_dmg, w=WEAPON_LABEL.get(wname, wname.upper()),
+                )
+                self._round_praise += 1
             else:
-                event_text = pick_event_phrase(SELF_KILL_POOL, lang, loc=loc_val, victim=vic, name=my_name)
+                event_text = ""  # sıradan kill: sessiz
+            print(f"[*] Kill: mermi={shot['bullets']} hs={facts['hs']} silah={wname} el={round_kills} -> {kind or 'sessiz'}")
             action_type = "SELF_KILL"
         # OLAY 2: İZLEDİĞİMİZ TAKIM ARKADAŞININ VURUŞU VEYA ÖLÜMÜ
         elif is_spectating and spectated_name and spectated_steamid and (now - self.last_comment_time > 3.0):
@@ -1497,16 +1521,16 @@ class AutoGameTracker:
             loc_val = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
             clean_spec_name = re.sub(r'\[.*?\]|\(.*?\)', '', spectated_name).strip() or spectated_name
 
-            if spectated_kills > last_spec_k:
-                import random
-                from fallback_pool import TEAMMATE_PRAISE_POOL
-                pool = TEAMMATE_PRAISE_POOL.get(lang, TEAMMATE_PRAISE_POOL["tr"])
-                last_praise = getattr(self, "_last_praise_tmpl", "")
-                choices = [t for t in pool if t != last_praise] or pool
-                template = random.choice(choices)
-                self._last_praise_tmpl = template
-                event_text = f"" + template.format(name=clean_spec_name)
-                action_type = "TEAMMATE_PRAISE"
+            if spectated_kills > last_spec_k and now - self._last_mate_praise > 12.0:
+                st = player_obj.get("state", {}) or {}
+                mate_k = st.get("round_kills", 0) or 0
+                prev_hs = getattr(self, "_last_mate_hs", {}).get(spectated_steamid, 0)
+                mate_hs = (st.get("round_killhs", 0) or 0) > prev_hs
+                kind = "mate_multi" if mate_k >= 2 else ("mate_hs" if mate_hs else None)
+                if kind:
+                    event_text = self.praise.line(kind, lang, name=clean_spec_name, k=mate_k)
+                    action_type = "TEAMMATE_PRAISE"
+                    self._last_mate_praise = now
             elif last_spec_hp > 0 and spec_hp == 0:
                 # Kullanıcı isteği: Saçma otomatik dalaşma ve takım arkadaşına laf sokma kaldırıldı
                 pass
@@ -1652,27 +1676,30 @@ class AutoGameTracker:
         # OLAY 7: EL SONU - ROUND KAZANMA / KAYBETME (İsimli ve Yüksek Çeşitlilik)
         elif mprof["bomb"] and round_phase == "over" and last_phase != "over" and win_team and cooled:
             won = bool(my_team) and win_team.lower() == my_team.lower()
-            import random
-            loc_val = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
-            teammate_call = alive_teammates[0] if alive_teammates else ("beyler" if lang == "tr" else ("team" if lang == "en" else "пацаны"))
-            if won:
-                from fallback_pool import ROUND_WIN_POOL
-                pool = ROUND_WIN_POOL.get(lang, ROUND_WIN_POOL["tr"])
-                template = random.choice(pool)
-                try:
-                    event_text = template.format(name=my_name, loc=loc_val, teammate=teammate_call)
-                except Exception:
-                    event_text = template.replace("{name}", my_name).replace("{loc}", loc_val).replace("{teammate}", teammate_call)
+            # Her el sonu teselli/kutlama cümlesi gevezelikti: yalnızca oyuncunun eli iyiyse konuşur
+            if won and (round_kills >= 2 or self._round_dmg >= 200):
+                event_text = self.praise.line("round_mvp", lang, k=round_kills, dmg=self._round_dmg)
                 action_type = "ROUND_WIN"
-            else:
-                from fallback_pool import ROUND_LOSS_POOL
-                pool = ROUND_LOSS_POOL.get(lang, ROUND_LOSS_POOL["tr"])
-                template = random.choice(pool)
-                try:
-                    event_text = template.format(name=my_name, loc=loc_val, teammate=teammate_call)
-                except Exception:
-                    event_text = template.replace("{name}", my_name).replace("{loc}", loc_val).replace("{teammate}", teammate_call)
+            elif not won and self._round_dmg >= 200:
+                event_text = self.praise.line("round_loss_dmg", lang, dmg=self._round_dmg)
                 action_type = "ROUND_LOSS"
+
+        if not event_text and current_health > 0:
+            from praise import engagement_praise_ok
+            eng = self.shots.pop_finished_engagement(now)
+            if eng and engagement_praise_ok(eng["bullets"], eng["dmg"]):
+                event_text = self.praise.line("efficient_hit", lang, n=eng["bullets"], dmg=eng["dmg"])
+                action_type = "HIT_INFO"
+        if round_phase == "freezetime" and self._form_round_done != round_num and self._match_rounds:
+            from praise import form_kind
+            self._form_round_done = round_num
+            adr = round(self._match_dmg / max(1, self._match_rounds))
+            fk = form_kind(self._match_rounds, current_kills, current_deaths, adr, self._kill_streak_rounds, self._form_summary_round)
+            if fk:
+                if fk == "form_summary":
+                    self._form_summary_round = self._match_rounds
+                event_text = self.praise.line(fk, lang, r=self._kill_streak_rounds, k=current_kills, d=current_deaths, adr=adr)
+                action_type = "FORM"
 
         # Ölünce takıma tek satır İŞE YARAR info yaz (cooldown'dan bağımsız: ölüm infosu kaçmamalı).
         # Yazı açıksa sesli ölüm tepkisi söylenmez (aynı anda hem ses hem yazı olmasın).
@@ -1716,6 +1743,8 @@ class AutoGameTracker:
         if spectated_steamid:
             self.last_spectated_kills[spectated_steamid] = spectated_kills
             self.last_spectated_hp[spectated_steamid] = player_obj.get("state", {}).get("health", 0)
+            self._last_mate_hs = getattr(self, "_last_mate_hs", {})
+            self._last_mate_hs[spectated_steamid] = (player_obj.get("state", {}) or {}).get("round_killhs", 0) or 0
         self.last_allplayers = {sid: dict(p) for sid, p in allplayers.items()}
         self.last_gsi_state.update(snapshot)
 
@@ -1738,6 +1767,7 @@ class AutoGameTracker:
                 "mode": self.game_mode,
                 "mode_label": cs2_context.mode_profile(self.game_mode)["label"].get(lang, self.game_mode),
                 "map_label": cs2_context.map_display(map_name),
+                "adr": round(self._match_dmg / self._match_rounds) if self._match_rounds else None,
                 "score_us": self.score_us,
                 "score_them": self.score_them,
                 "bomb_left": round(max(0.0, 40.0 - (now - self._bomb_plant_time))) if self._bomb_plant_time and bomb_state in ("planted", "defusing") else None,

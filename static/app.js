@@ -488,6 +488,8 @@ function setTelemetry(t) {
     if (t.loc) parts.push(t.loc);
     if (t.health !== undefined) parts.push(t.health === 0 ? "ölü" : `${t.health} HP`);
     if (t.money !== undefined) parts.push(`${t.money}$`);
+    if (t.kills !== undefined && t.deaths !== undefined) parts.push(`K/D ${t.kills}/${t.deaths}`);
+    if (t.adr != null) parts.push(`ADR ${t.adr}`);
     if (t.bomb === "planted" || t.bomb === "defusing") parts.push(`💣 ${t.bomb_loc || "kuruldu"}${t.bomb_left != null ? ` ${t.bomb_left}sn` : ""}`);
     $("gsi-line").textContent = parts.join(" · ") || "Oyun bekleniyor";
     if (t.radar_enemy !== undefined) setRadar(t.radar_enemy, !!t.radar_enemy);
