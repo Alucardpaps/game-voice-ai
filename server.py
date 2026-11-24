@@ -293,6 +293,29 @@ async def radar_debug_endpoint():
         lang=lang,
     )
 
+@app.get("/api/footsteps/debug")
+async def footsteps_debug_endpoint(seconds: float = 30.0):
+    """Ayak sesi kalibrasyonu: son `seconds` sn içindeki darbeler, elenme nedenleri ve infolar.
+
+    kind: transient (geçerli darbe) | rejected (reason ile) | detected (ritmik dizi) | callout (yazıldı)
+    reason: tts, own_move, no_gsi_position, not_live, not_focused, too_long, gun_loud, gun_broadband,
+            tonal, echo, too_fast, no_rhythm, radar, cooldown, round_cap, mode, auto_mode_off
+    """
+    from config import load_config
+    t = bot_service.tracker
+    cfg = load_config()
+    det = t.footstep_detector
+    seconds = max(1.0, min(600.0, float(seconds)))
+    return {
+        "status": "success",
+        "enabled": bool(cfg.get("footstep_detect", False)),
+        "active_game": cfg.get("active_game"),
+        **t.footstep_status,
+        "noise_floor_dbfs": det.noise_floor_dbfs if det else None,
+        "thresholds": {k: v for k, v in cfg.items() if k.startswith("footstep_")},
+        "events": det.recent_events(seconds) if det else [],
+    }
+
 @app.get("/api/funny_texts")
 async def get_funny_texts_endpoint():
     from chat_typer import get_all_funny_texts

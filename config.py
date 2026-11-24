@@ -2,6 +2,7 @@ import os
 import json
 from typing import Any, Dict
 from paths import app_dir
+from footstep_detector import DEFAULTS as FOOTSTEP_DEFAULTS
 
 CONFIG_FILE = app_dir() / "config.json"
 
@@ -58,6 +59,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "enemy_banter_enabled": True,     # karşı takım / all chat ile dalaşma
     "kill_taunt_enabled": True,       # kill sonrası all chat'e laf sokma (sıklık oyun moduna göre)
     "banter_spice": "normal",         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
+    # --- Ayak sesi algılama (CS2, oyun sesi loopback) — varsayılan KAPALI ---
+    # Eşikler sentetik sinyalle ayarlandı, oyunda /api/footsteps/debug ile kalibre edin.
+    "footstep_detect": False,
+    **FOOTSTEP_DEFAULTS,
 }
 
 _cache: Dict[str, Any] = {"mtime": None, "data": None}
