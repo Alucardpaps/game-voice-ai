@@ -918,19 +918,27 @@ class AutoGameTracker:
             try:
                 with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
                     f.seek(0, 2)  # Dosya sonuna git
+                    pending = ""  # CS2 satırı parça parça yazabilir: satır sonu gelene kadar birleştir
                     while not self._stop_event.is_set():
                         try:
                             if os.path.getsize(log_file) < f.tell():
                                 f.seek(0, 0)
+                                pending = ""
                         except Exception:
                             pass
-                        line = f.readline()
-                        if not line:
-                            time.sleep(0.35)
+                        chunk = f.readline()
+                        if not chunk:
+                            time.sleep(0.15)
                             continue
-                        line = line.strip()
+                        pending += chunk
+                        if not pending.endswith("\n"):
+                            continue  # yarım satır: kalanını bekle (eskiden iki parça ayrı işlenip kayboluyordu)
+                        line, pending = pending.strip(), ""
                         if line:
-                            self._handle_chat_log_line(line)
+                            try:
+                                self._handle_chat_log_line(line)
+                            except Exception as e:
+                                print(f"[!] Sohbet satırı işlenemedi: {e}")
             except Exception:
                 time.sleep(2.0)
 
@@ -1030,13 +1038,18 @@ class AutoGameTracker:
             return
 
         now = time.time()
-        # Sohbet yanıtları arası soğuma moda göre (DM hızlı, rekabetçi daha seyrek).
-        # Bize laf atan biri soğumanın yarısını bekler — lafı cevapsız bırakmayız.
+        # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı). Eskiden tek ortak sayaç vardı:
+        # biri yazınca 8 sn boyunca başka oyuncuların mesajları da sessizce kayboluyordu.
         cd = float(cs2_context.mode_profile(self.game_mode)["chat_cooldown"])
         if is_flame(msg, (load_config().get("ai_language") or "tr").lower()):
             cd *= 0.5
-        if now - self._last_chat_time < cd:
+        last_by = getattr(self, "_last_chat_by", {})
+        self._last_chat_by = last_by
+        if now - last_by.get(sender_lower, 0.0) < cd:
+            self.bot.append_history({"user": msg, "sender": clean_sender, "time": time.strftime("%H:%M:%S"),
+                                     "source": "allchat" if is_enemy_or_all else "teamchat", "bot": ""})
             return
+        last_by[sender_lower] = now
         self._last_chat_time = now
 
         print(f"[Oyun İçi Chat Algılandı {'(All Chat)' if is_enemy_or_all else '(Takım)'}] {clean_sender}: {msg}")
@@ -1044,8 +1057,11 @@ class AutoGameTracker:
             asyncio.run_coroutine_threadsafe(self._process_chat_message(clean_sender, msg, is_enemy_or_all=is_enemy_or_all), self.loop)
 
     async def _process_chat_message(self, sender: str, msg: str, is_enemy_or_all: bool = False):
-        if self._busy:
-            return
+        # Mikrofon konuşması işleniyorsa bekle (eskiden yazılı mesaj sessizce atılıyordu)
+        for _ in range(30):
+            if not self._busy:
+                break
+            await asyncio.sleep(0.1)
         config = load_config()
         lang = config.get("ai_language", "tr").lower()
         
@@ -1170,8 +1186,8 @@ class AutoGameTracker:
             if is_enemy_or_all:
                 # KARŞI TAKIM / ALL CHAT: Sadece yazılı mesajla All Chat'e gönder (say), ASLA seslendirme yapma / mikrofona basma!
                 item = {
-                    "user": f"[{sender} (All Chat)]: {msg}",
-                    "bot": f"[All Chat]: {reply}",
+                    "user": msg, "sender": sender, "source": "allchat",
+                    "bot": reply,
                     "time": time.strftime("%H:%M:%S"),
                     "audio_url": "",
                 }
@@ -1181,7 +1197,7 @@ class AutoGameTracker:
             else:
                 # TAKIM İÇİ CHAT: Hem takıma say_team yaz hem de sanal mikrofondan seslendir
                 item = {
-                    "user": f"[{sender} (Takım)]: {msg}",
+                    "user": msg, "sender": sender, "source": "teamchat",
                     "bot": reply,
                     "time": time.strftime("%H:%M:%S"),
                     "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}",

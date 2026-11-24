@@ -173,8 +173,9 @@ function renderItem(item) {
         const idx = item.source === "text" ? pending.indexOf(user) : -1;
         if (idx >= 0) pending.splice(idx, 1); // zaten ekranda
         else if (user) {
-            const tags = { team: "🎮 oyun", discord: "🎧 Discord" };
-            const meta = item.source === "text" ? time : `${tags[item.source] || "🎤 duyulan"} · ${time}`;
+            const tags = { team: "🎮 oyun", discord: "🎧 Discord", allchat: "💬 rakip/all", teamchat: "💬 takım" };
+            const who = item.sender ? `${item.sender} · ` : "";
+            const meta = item.source === "text" ? time : `${who}${tags[item.source] || "🎤 duyulan"} · ${time}`;
             frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, meta));
         }
         if (item.bot) frag.appendChild(bubble("bot", item.bot, time, item.audio_url));
