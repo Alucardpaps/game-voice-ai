@@ -22,6 +22,7 @@ dependencies = [
     "soundfile>=0.14.0",
     "speechrecognition>=3.17.0",
     "uvicorn>=0.52.4",
+    "pyaudiowpatch>=0.2.12.9",
 ]
 
 [project.scripts]
@@ -34,4 +35,5 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pyinstaller>=6.22.3",
+    "pytest>=9.2.0",
 ]

@@ -104,6 +104,16 @@ class AutoGameTracker:
         self._radar_round_id: Any = None
         self._radar_tracker = cs2_context.RadarTracker()
 
+        # Ayak sesi algılama (oyun sesi loopback) — config footstep_detect ile açılır
+        self._footstep_thread: Optional[threading.Thread] = None
+        self.footstep_detector = None
+        self.footstep_status: Dict[str, Any] = {"running": False, "device": "", "error": "", "sample_rate": 0}
+        self._my_move_time: float = 0.0          # GSI konumumuz en son ne zaman değişti
+        self._my_prev_xyz: Optional[tuple] = None
+        self._fs_last_dir_time: Dict[str, float] = {}
+        self._fs_round_id: Any = None
+        self._fs_round_calls: int = 0
+
         # Mod / harita / skor bağlamı ve dalaşma hafızası
         self.game_mode: str = "competitive"
         self.score_us: Optional[int] = None
@@ -148,6 +158,8 @@ class AutoGameTracker:
         self._chat_thread.start()
         self._radar_thread = threading.Thread(target=self._radar_loop, daemon=True)
         self._radar_thread.start()
+        self._footstep_thread = threading.Thread(target=self._footstep_loop, daemon=True)
+        self._footstep_thread.start()
         print("[*] Gelişmiş Canlı Takip, VAD & CS2 Sohbet Takipçisi Başlatıldı!")
 
     def stop(self):
@@ -364,6 +376,135 @@ class AutoGameTracker:
                 print(f"[!] Radar döngüsü hatası: {e}")
                 self._stop_event.wait(1.0)
             self._stop_event.wait(0.14)
+
+    # =========================================================================
+    # 1.6 AYAK SESİ ALGILAMA (oyun sesi WASAPI loopback, ayrı thread)
+    # =========================================================================
+    def _note_own_movement(self, pos: str):
+        """GSI konumu değiştiyse kendi hareketimiz: o sırada duyulan adımlar bizimdir."""
+        try:
+            xyz = tuple(float(v) for v in str(pos).split(",")[:3])
+        except ValueError:
+            return
+        prev = self._my_prev_xyz
+        self._my_prev_xyz = xyz
+        if prev and len(xyz) == 3 and len(prev) == 3:
+            if sum((a - b) ** 2 for a, b in zip(xyz, prev)) > 4.0 ** 2:
+                self._my_move_time = time.time()
+
+    def _footstep_loop(self):
+        """CS2 modunda ve footstep_detect açıkken oyun sesini dinler. Hata olsa da ölmez."""
+        from footstep_detector import FootstepDetector, LoopbackCapture
+        from game_detector import is_game_focused
+        cap = None
+        cfg: Dict[str, Any] = {}
+        cfg_ts = 0.0
+        tts_end = 0.0
+        backoff = 2.0
+
+        def _close():
+            nonlocal cap
+            if cap:
+                cap.close()
+                cap = None
+            self.footstep_status["running"] = False
+
+        while not self._stop_event.is_set():
+            try:
+                now = time.time()
+                if now - cfg_ts > 2.0:
+                    cfg = load_config()
+                    cfg_ts = now
+                    if self.footstep_detector is not None:
+                        self.footstep_detector.update_config(cfg)
+                if cfg.get("active_game") != "cs2" or not cfg.get("footstep_detect", False):
+                    _close()
+                    self._stop_event.wait(1.5)
+                    continue
+                if cap is None:
+                    cap = LoopbackCapture(
+                        device_hint=cfg.get("footstep_device_name"),
+                        fallback_names=[cfg.get("headset_device_name") or ""],
+                    )
+                    try:
+                        cap.open()
+                    except Exception as e:
+                        self.footstep_status.update(running=False, error=str(e))
+                        print(f"[!] Ayak sesi: loopback açılamadı: {e}")
+                        _close()
+                        self._stop_event.wait(backoff)
+                        backoff = min(30.0, backoff * 2)
+                        continue
+                    backoff = 2.0
+                    if self.footstep_detector is None or self.footstep_detector.sr != cap.sample_rate:
+                        self.footstep_detector = FootstepDetector(cap.sample_rate, cfg)
+                    else:
+                        self.footstep_detector.reset()
+                    self.footstep_status.update(running=True, error="", device=cap.device_name,
+                                                sample_rate=cap.sample_rate)
+                    print(f"[*] Ayak sesi algılama: {cap.device_name} dinleniyor")
+
+                block = cap.read(0.5)
+                if block is None:
+                    continue  # sessizlikte WASAPI loopback veri göndermez
+                det = self.footstep_detector
+                now = time.time()
+                # Bastırma nedenleri: o sırada biten darbeler elenir, ritim zinciri sıfırlanır
+                if self.bot.audio.is_speaking:
+                    tts_end = now
+                phase = self.last_gsi_state.get("phase", "")
+                alive = self.last_gsi_state.get("health", 100) > 0
+                suppress = None
+                if now - tts_end < float(cfg.get("footstep_tts_tail", 0.4)):
+                    suppress = "tts"
+                elif self._my_prev_xyz is None:
+                    suppress = "no_gsi_position"  # kendi hareketimizi bilemiyoruz -> emin değiliz, sus
+                elif now - self._my_move_time < float(cfg.get("footstep_own_move_hold", 0.8)):
+                    suppress = "own_move"
+                elif self._gsi_ready and (not alive or phase in ("freezetime", "over", "gameover", "warmup")):
+                    suppress = "not_live"
+                elif not is_game_focused("cs2"):
+                    suppress = "not_focused"
+                for d in det.process(block, suppress=suppress):
+                    self._footstep_autocall(d, cfg, now)
+            except Exception as e:
+                self.footstep_status["error"] = str(e)
+                print(f"[!] Ayak sesi döngüsü hatası: {e}")
+                _close()
+                self._stop_event.wait(2.0)
+        _close()
+
+    def _footstep_autocall(self, det: Dict[str, Any], cfg: Dict[str, Any], now: float):
+        """Doğrulanmış ayak sesi dizisini (kurallara uyuyorsa) takım sohbetine yazar."""
+        from footstep_detector import format_callout
+        fd = self.footstep_detector
+        if not self.bot.auto_mode:
+            return fd.log_decision(det, "auto_mode_off")
+        if self.game_mode in ("deathmatch", "armsrace"):
+            return fd.log_decision(det, "mode")
+        if self.radar_enemies and now - self.last_radar_enemy_time < float(cfg.get("footstep_radar_fresh", 2.0)):
+            return fd.log_decision(det, "radar")  # radar zaten aynı düşmanı söylüyor
+        round_id = (self.last_gsi_state.get("map"), self.last_gsi_state.get("round"))
+        if round_id != self._fs_round_id:
+            self._fs_round_id = round_id
+            self._fs_round_calls = 0
+            self._fs_last_dir_time.clear()
+        if self._fs_round_calls >= int(cfg.get("footstep_round_cap", 4)):
+            return fd.log_decision(det, "round_cap")
+        key = det["direction"]
+        if now - self._fs_last_dir_time.get(key, 0.0) < float(cfg.get("footstep_cooldown", 8.0)):
+            return fd.log_decision(det, "cooldown")
+        lang = (cfg.get("ai_language") or "tr").lower()
+        msg = format_callout(det, lang)
+        self._fs_last_dir_time[key] = now
+        self._fs_round_calls += 1
+        fd.log_decision(det, "sent", text=msg)
+        print(f"[*] Ayak sesi info: {msg}")
+        if self.loop:
+            asyncio.run_coroutine_threadsafe(
+                self._emit(msg, "AYAK_SESI", type_chat=True, speak=bool(cfg.get("footstep_voice", False))),
+                self.loop,
+            )
 
     @staticmethod
     def _enemy_key(e: Dict[str, Any]) -> str:
@@ -1075,6 +1216,7 @@ class AutoGameTracker:
             self.my_forward = p_forward
 
         if player_pos:
+            self._note_own_movement(player_pos)
             self.my_last_position = player_pos
             loc_resolved = cs2_util.resolve_cs2_callout(map_name, player_pos, lang=lang)
             if loc_resolved:

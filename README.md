@@ -112,3 +112,37 @@ Radarda **kırmızı** düşman noktası görünce bot takım sohbetine kısa in
 | `radar_voice_callouts` | `false` | Radar infosunu mikrofondan da söyle |
 | `info_noise` | `minimal` | `minimal`: kör oldum/yanıyorum/hasar aldım susar · `all`: her şey sohbete |
 | `absurd_tails` | `true` | Info sonuna espri (%35) |
+
+---
+
+## Ayak sesi infosu (CS2, deneysel — varsayılan kapalı)
+
+Oyunun sesini (kulaklığa giden varsayılan çıkış, WASAPI loopback) dinler; ritmik ayak sesi duyunca takım sohbetine **yalnızca kaba yön** yazar: `Ayak sesi solda` / `Ayak sesi sağda` / `Ayak sesi önde/arkada` (çok yüksekse sonuna `, yakın`). Konum/bölge **asla** uydurulmaz.
+
+Açmak için `config.json`: `"footstep_detect": true` (yalnızca CS2 modunda çalışır).
+
+Ne zaman **susar**:
+- Bot konuşurken ve bittikten sonra 0,4 sn (kulaklık aynasındaki kendi TTS'imiz).
+- GSI'dan konumumuz değişiyorsa (kendi adımlarımız); GSI konum vermiyorsa hiç yazmaz.
+- Donma süresi / ölüyken / CS2 odakta değilken; radar aynı anda düşman görüyorsa.
+- Silah sesi (çok yüksek ya da geniş bant), uzun sesler, tonal sesler (konuşma/müzik), ritmi olmayan tek darbeler.
+- Aynı yön 8 sn içinde tekrar yazılmaz; el başına en fazla 4 info.
+
+Varsayılan çıkış sanal kabloysa (Voicemod/CABLE) dinlemez; `"footstep_device_name": "kulaklık adı"` ile belirtin.
+
+**Kalibrasyon:** Eşikler gerçek oyunda değil, sentetik sinyalle (`tests/test_footstep_detector.py`) ayarlandı. Oyunda `http://127.0.0.1:8000/api/footsteps/debug?seconds=30` aç: her darbe seviyesi (dBFS), L/R oranı, düzlük ve **neden elendiği** ile listelenir. Ayarlar `config.json`'da:
+
+| Ayar | Varsayılan | İş |
+| --- | --- | --- |
+| `footstep_onset_ratio` | `4.0` | Darbe için bant enerjisi / gürültü tabanı |
+| `footstep_min_dbfs` | `-60` | Bundan sessiz darbe yok sayılır |
+| `footstep_gun_dbfs` / `footstep_gun_hf_ratio` | `-8` / `1.2` | Silah eleme (tepe seviye / yüksek frekans oranı) |
+| `footstep_min_flatness` | `0.15` | Altı tonal sayılır (konuşma/müzik) |
+| `footstep_step_interval` | `[0.25, 0.45]` | Adımlar arası sn |
+| `footstep_min_steps` | `3` | Ritmik dizide en az darbe |
+| `footstep_lr_threshold` | `0.25` | Sol/sağ için (L−R)/(L+R) eşiği |
+| `footstep_near_dbfs` | `-18` | Bunun üstü "yakın" |
+| `footstep_cooldown` / `footstep_round_cap` | `8` / `4` | Aynı yön bekleme sn / el başına üst sınır |
+| `footstep_voice` | `false` | Infoyu mikrofondan da söyle |
+
+Test: `uv run pytest tests -q`
