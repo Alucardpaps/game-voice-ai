@@ -336,6 +336,16 @@ function bindUi() {
     });
     $("btn-save-settings").addEventListener("click", saveSettings);
     $("btn-test-voice").addEventListener("click", () => post("/api/test_voice").then(() => toast("🔊 Test sesi çalınıyor")).catch(() => toast("Ses testi başarısız")));
+    $("btn-test-ai").addEventListener("click", async () => {
+        const out = $("ai-test-result");
+        out.textContent = "Deneniyor…";
+        try {
+            const r = await post("/api/ai/test");
+            const name = { xai: "xAI Grok", gemini: "Gemini", offline: "Çevrimdışı" }[r.provider] || r.provider;
+            out.textContent = r.ok ? `✅ ${name} çalışıyor` : `❌ ${name}: ${r.error || "bağlanamadı"}`;
+            if (r.ok) setProvider(r.provider);
+        } catch (e) { out.textContent = "❌ Sunucuya ulaşılamadı"; }
+    });
     $("btn-toggle-hud").addEventListener("click", () => post("/api/hud/toggle").then(() => toast("HUD değiştirildi (F4)")).catch(() => {}));
 }
 
@@ -346,7 +356,10 @@ async function loadConfig() {
     } catch (e) { return; }
     const hk = (cfg.hotkey || "caps_lock").toUpperCase().replace("_", " ");
     $("header-hotkey").textContent = hk;
-    $("guide-hotkey-txt").textContent = hk;
+    // Karşılama kutusu sohbet gelince kaldırılır: öğe yoksa atla (eskiden burada çöküp
+    // ayarların geri kalanı yüklenmiyor, kayıttan sonra "kaydedilemedi" gösteriliyordu)
+    const guideHk = $("guide-hotkey-txt");
+    if (guideHk) guideHk.textContent = hk;
     setProvider(cfg.ai_provider_active || cfg.ai_provider || "offline");
     $("persona-select").value = cfg.selected_persona || "argo";
     $("lang-select").value = cfg.ai_language || "tr";
@@ -428,16 +441,32 @@ async function saveSettings() {
     const gem = v("setting-api-key").trim();
     if (xai) updates.xai_api_key = xai;
     if (gem) updates.gemini_api_key = gem;
+    const btn = $("btn-save-settings");
+    btn.disabled = true;
     try {
-        await post("/api/config", updates);
-        $("setting-xai-key").value = "";
-        $("setting-api-key").value = "";
-        $("settings-modal").classList.add("hidden");
-        toast("Ayarlar kaydedildi");
-        await loadConfig();
+        const res = await fetch("/api/config", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(updates),
+        });
+        if (!res.ok) {
+            let detail = "";
+            try { detail = JSON.stringify((await res.json()).detail || "").slice(0, 160); } catch (err) {}
+            toast(`Ayarlar kaydedilemedi (sunucu ${res.status}) ${detail}`);
+            return;
+        }
     } catch (e) {
-        toast("Ayarlar kaydedilemedi");
+        toast("Ayarlar kaydedilemedi: sunucuya ulaşılamadı, uygulama açık mı?");
+        return;
+    } finally {
+        btn.disabled = false;
     }
+    $("setting-xai-key").value = "";
+    $("setting-api-key").value = "";
+    toast(xai || gem ? "Ayarlar kaydedildi. Anahtar deneniyor…" : "Ayarlar kaydedildi");
+    await loadConfig();
+    if (xai || gem) $("btn-test-ai").click(); // anahtar girildiyse hemen dene, sonucu göster
+    else $("settings-modal").classList.add("hidden");
 }
 
 // ---------------------------------------------------------------- oyun

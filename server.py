@@ -155,6 +155,11 @@ async def update_config(model: ConfigModel):
 
     return {"status": "success", "config": _public_config(saved)}
 
+@app.post("/api/ai/test")
+async def ai_test():
+    res = await bot_service.brain.test_connection()
+    return {"status": "success" if res.get("ok") else "error", **res}
+
 @app.get("/api/history")
 async def get_history():
     return {"history": bot_service.chat_history}

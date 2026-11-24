@@ -173,7 +173,7 @@
                 <label class="field"><span>xAI / Grok anahtarı <a href="https://console.x.ai/team/default/api-keys" target="_blank">al ↗</a></span>
                     <input type="password" id="setting-xai-key" placeholder="xai-..."></label>
                 <label class="field"><span>Gemini anahtarı <a href="https://aistudio.google.com/app/apikey" target="_blank">ücretsiz al ↗</a></span>
-                    <input type="password" id="setting-api-key" placeholder="AIzaSy..."></label>
+                    <input type="password" id="setting-api-key" placeholder="AIzaSy... veya AQ..."></label>
                 <label class="field"><span>Sağlayıcı</span>
                     <select id="setting-ai-provider">
                         <option value="auto">Otomatik (xAI → Gemini → çevrimdışı)</option>
@@ -181,6 +181,8 @@
                         <option value="gemini">Gemini</option>
                         <option value="offline">Çevrimdışı (hazır cümleler)</option>
                     </select></label>
+                <div class="row" style="grid-column: 1 / -1; margin-top: 0"><button id="btn-test-ai" class="btn" type="button">🔌 Bağlantıyı test et</button>
+                    <span class="muted" id="ai-test-result">Anahtarı girip Kaydet'e bas, sonra test et.</span></div>
                 <label class="field"><span>Özel tarz promptu</span>
                     <textarea id="setting-custom-prompt" rows="2" placeholder="Cevap tarzı 'Özel' iken kullanılır"></textarea></label>
             </div>
@@ -270,6 +272,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=18"></script>
+<script src="/static/app.js?v=21"></script>
 </body>
 </html>

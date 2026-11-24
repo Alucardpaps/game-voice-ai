@@ -385,7 +385,7 @@ class CS2RadarScanner:
             if pos and world is not None and map_name and centered:
                 ex = pos[0] + math.cos(world) * dist_u
                 ey = pos[1] + math.sin(world) * dist_u
-                loc_en = cs2_util.resolve_cs2_callout(map_name, f"{ex:.1f} {ey:.1f} {pos[2]:.1f}", lang="en") or ""
+                loc_en = cs2_util.resolve_cs2_callout(map_name, f"{ex:.1f} {ey:.1f} {pos[2]:.1f}", lang="canon") or ""
                 loc = cs2_util.get_localized_callout(loc_en, lang=lang) if loc_en else ""
 
             enemies.append({

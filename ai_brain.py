@@ -464,6 +464,20 @@ AI_MACRO_FALLBACKS_RU = {
 }
 
 
+def make_gemini_client(key: str):
+    """Gemini Developer API istemcisi.
+
+    Google AI Studio anahtarları hem eski "AIza..." hem yeni "AQ." biçiminde gelir;
+    ikisi de Developer API ile çalışır (denendi: "AQ." anahtarı Vertex modunda 403 verir).
+    """
+    return genai.Client(api_key=(key or "").strip())
+
+
+def _short_error(e: Exception) -> str:
+    msg = " ".join(str(e).split())
+    return (msg[:220] + "…") if len(msg) > 220 else msg
+
+
 class AIBrain:
     def __init__(self):
         self.history: List[Dict[str, str]] = []
@@ -490,12 +504,27 @@ class AIBrain:
         self._gemini_model_ok = None
         if gemini_key:
             try:
-                self.client = genai.Client(api_key=gemini_key)
+                self.client = make_gemini_client(gemini_key)
             except Exception as e:
                 print(f"Gemini istemcisi başlatılamadı: {e}")
                 self.client = None
         else:
             self.client = None
+
+    async def test_connection(self) -> Dict[str, str]:
+        """Ayarlar'daki 'Bağlantıyı test et': sağlayıcıyı gerçek bir kısa istekle dener."""
+        self.reload_client()
+        provider = self.active_provider()
+        if provider == "offline":
+            return {"ok": "", "provider": "offline", "error": "Kayıtlı geçerli bir xAI ya da Gemini anahtarı yok."}
+        try:
+            if provider == "xai":
+                text = await asyncio.to_thread(self._xai_complete_sync, "Reply with: ok", "ping", 5, False)
+            else:
+                text = await asyncio.to_thread(self._gemini_complete_sync, "Reply with: ok", "ping", 5, False)
+            return {"ok": "1" if text else "", "provider": provider, "error": "" if text else "Boş cevap geldi."}
+        except Exception as e:
+            return {"ok": "", "provider": provider, "error": _short_error(e)}
 
     def reload_client(self):
         self._xai_model_ok = None

@@ -816,9 +816,12 @@ class AutoGameTracker:
 
         if any(k and (k in sender_lower or sender_lower in k) for k in known_self):
             # CS2 konsolunda kendi takım mesajımızın yanında ﹫<Bölge> varsa canlı konum olarak kaydet!
-            if sender_callout:
-                self.my_last_loc = sender_callout
-                self.last_gsi_state["loc"] = sender_callout
+            # CS2 bu adı OYUNUN dilinde yazar (ör. Türkçe CS2). Yalnızca tanınan bölgeyse,
+            # dilden bağımsız anahtar olarak alınır; tanınmayan ad konum olarak kullanılmaz.
+            canon = cs2_util.canonical_callout(sender_callout) if sender_callout else ""
+            if canon:
+                self.my_last_loc = canon
+                self.last_gsi_state["loc"] = canon
             return
 
         recent_typed = getattr(self.bot, "_recent_typed_messages", set())
@@ -1241,7 +1244,8 @@ class AutoGameTracker:
         if player_pos:
             self._note_own_movement(player_pos)
             self.my_last_position = player_pos
-            loc_resolved = cs2_util.resolve_cs2_callout(map_name, player_pos, lang=lang)
+            # Dilden bağımsız anahtar saklanır; çıktıda seçili dile çevrilir
+            loc_resolved = cs2_util.resolve_cs2_callout(map_name, player_pos, lang="canon")
             if loc_resolved:
                 self.my_last_loc = loc_resolved
         elif self.my_last_position and not player_pos:
@@ -1353,7 +1357,7 @@ class AutoGameTracker:
             "alive_teammates": alive_teammates,
             "alive_enemies_count": len(alive_enemies),
             "position": player_pos,
-            "loc": self.my_last_loc,
+            "loc": cs2_util.get_localized_callout(self.my_last_loc, lang=lang) if self.my_last_loc else "",
         }
 
         # 4. MAÇ BAŞLANGICI OTOMATİK SELAM
@@ -1425,7 +1429,7 @@ class AutoGameTracker:
                     "money": my_money,
                     "bomb": bomb_state,
                     "bomb_loc": bomb_loc,
-                    "loc": self.my_last_loc or "—",
+                    "loc": cs2_util.get_localized_callout(self.my_last_loc, lang=lang) if self.my_last_loc else "—",
                     "team": my_team,
                     "round": round_num,
                     "map": map_name,
@@ -1757,7 +1761,7 @@ class AutoGameTracker:
                 "money": my_money,
                 "bomb": bomb_state,
                 "bomb_loc": bomb_loc,
-                "loc": self.my_last_loc or "—",
+                "loc": cs2_util.get_localized_callout(self.my_last_loc, lang=lang) if self.my_last_loc else "—",
                 "radar_enemy": self.last_radar_enemy_loc if (now - self.last_radar_enemy_time < 5.0) else "",
                 "team": my_team,
                 "round": round_num,

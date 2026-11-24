@@ -527,6 +527,18 @@ for _k, _v in _MANUAL_CALLOUT_ALIASES.items():
     _CALLOUT_ALIASES[_k.lower()] = _v
 
 
+def canonical_callout(callout: str) -> str:
+    """Herhangi bir dildeki bölge adını dilden bağımsız anahtara çevirir ("A Araba" -> "A Car").
+
+    Bilinmiyorsa "" döner. Konumlar içeride bu anahtarla saklanır, yalnızca yazarken
+    seçili dile çevrilir; böylece dil değişince ya da CS2 başka dildeyken karışmaz.
+    """
+    if not callout:
+        return ""
+    low = str(callout).strip().lower()
+    return _CALLOUT_ALIASES.get(low) or _CALLOUT_ALIASES.get(low.replace(" ", "").replace("_", "")) or ""
+
+
 def get_localized_callout(callout: str, lang: str = "tr") -> str:
     """CS2 bölge adını (callout) istenilen dile ('tr', 'en', 'ru') çevirir."""
     if not callout:
@@ -760,6 +772,8 @@ def resolve_cs2_callout(map_name: str, pos_str: str, lang: str = "tr") -> str:
         else:
             canonical_key = "Mid"
 
+    if lang == "canon":  # dilden bağımsız anahtar (içeride saklamak için)
+        return canonical_key
     return get_localized_callout(canonical_key, lang)
 
 
