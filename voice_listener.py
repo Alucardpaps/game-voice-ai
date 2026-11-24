@@ -18,7 +18,8 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 DEFAULTS: Dict[str, Any] = {
-    "team_voice_listen": False,          # takım arkadaşlarının sesini dinle ve cevap ver
+    "team_voice_listen": False,          # oyunun kendi sesindeki konuşmayı dinle ve cevap ver
+    "team_voice_discord": False,         # Discord'daki konuşmayı dinle ve cevap ver
     "team_voice_min_dbfs": -52.0,        # bundan sessiz kare konuşma sayılmaz
     "team_voice_snr_db": 9.0,            # gürültü tabanının en az bu kadar üstü
     "team_voice_band_ratio": 0.70,       # 85-4000 Hz (insan sesi) enerjisi / toplam

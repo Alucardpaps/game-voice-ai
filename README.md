@@ -73,12 +73,19 @@ Paneldeki sohbet kutusuna yaz ya da 🎤'a bas: AI anında cevap verir, cevap ek
 
 ## Takım arkadaşlarını dinleme
 
-Paneldeki **🎧 Takımı dinle** açıkken uygulama kulaklığına giden oyun sesini dinler. Takım arkadaşlarının konuşmasını silah/ayak sesinden ayırır, yazıya çevirir ve AI cevap verir. Sohbette "🎧 takım" etiketiyle görünür.
+İki ayrı anahtar var:
 
-- Bot konuşurken ve hemen sonrasında dinlemez (kendi sesine cevap vermesin diye); kendi cümlesi geri duyulursa yok sayılır.
+| Anahtar | Ne dinler |
+| --- | --- |
+| **🎮 Oyun sesini dinle** | Yalnızca oyunun kendi sesi (CS2 sesli sohbeti). Discord ve müzik karışmaz. |
+| **🎧 Discord'u dinle** | Yalnızca Discord'un sesi. |
+
+Windows'un uygulama bazlı ses yakalamasıyla (Windows 10 2004+ / 11) her uygulamanın sesi ayrı alınır. Konuşma silah/ayak sesinden ayrılır, yazıya çevrilir ve AI cevap verir. Sohbette "🎮 oyun" ya da "🎧 Discord" etiketiyle görünür. Oyun sesi ayrı yakalanamazsa kulaklığın tamamı dinlenir (durumda `mode: device`).
+
+- Bot konuşurken ve hemen sonrasında dinlemez; kendi cümlesi geri duyulursa yok sayılır.
 - İki cevap arasında en az 6 sn (`team_voice_cooldown`). Arada duyulanlar yine de sohbete yazılır.
-- Durum: `http://127.0.0.1:8000/api/team_voice/status` (aygıt, duyulan parça sayısı, son duyulan ve cevap).
-- Eşikler `config.json`'da `team_voice_*` anahtarlarıyla ayarlanır. Oyun müziği de konuşma sanılabilir; menüde kapatmak ya da kısmak iyi olur.
+- Durum: `http://127.0.0.1:8000/api/team_voice/status` (kaynak başına: yakalama modu, duyulan parça sayısı, son duyulan ve cevap).
+- Eşikler `config.json`'da `team_voice_*` anahtarlarıyla ayarlanır.
 
 ## Eylem çarkı
 

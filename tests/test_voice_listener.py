@@ -113,4 +113,32 @@ def test_team_voice_reply_flow(monkeypatch):
     assert "Oha kanka bot musun lan" not in users              # kendi yankısı yok sayıldı
     assert "a" not in users                                    # tek kelime yok sayıldı
     assert users[-1] == "ikinci soru geldi kanka" and history[-1]["bot"] == ""  # bekleme süresi: duyuldu, cevap yok
-    assert all(h.get("source") == "team" for h in history)
+    assert all(h.get("source") == "team" for h in history)  # varsayılan kaynak: oyun
+
+
+def test_discord_source_is_labelled(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    import auto_tracker
+
+    monkeypatch.setattr(auto_tracker, "load_config", lambda: {"ai_language": "tr"})
+    history = []
+
+    async def fake_speak(text):
+        pass
+
+    async def fake_reply(text):
+        return "Geliyorum kanka!"
+
+    bot = SimpleNamespace(
+        audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None,
+                              transcribe_wav_bytes=lambda wav: "kanka gelsene buraya", speak_text=fake_speak),
+        chat_history=history, append_history=history.append, last_heard_text="",
+        deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None,
+        brain=SimpleNamespace(generate_response=fake_reply), _job_lock=None,
+    )
+    t = auto_tracker.AutoGameTracker(bot)
+    asyncio.run(t._handle_team_voice(b"wav", "discord"))
+    assert history[-1]["source"] == "discord" and history[-1]["bot"]
+    assert t.team_voice_status["discord"]["last_text"] == "kanka gelsene buraya"
+    assert t.team_voice_status["game"]["last_text"] == ""

@@ -107,9 +107,13 @@ class AutoGameTracker:
         # Ayak sesi algılama (oyun sesi loopback) — config footstep_detect ile açılır
         self._footstep_thread: Optional[threading.Thread] = None
         # Takım arkadaşlarının sesli konuşması (oyun sesi loopback) -> yazıya çevir, cevap ver
-        self._team_voice_thread: Optional[threading.Thread] = None
-        self.team_voice_status: Dict[str, Any] = {"running": False, "device": "", "error": "",
-                                                  "segments": 0, "last_text": "", "last_reply": "", "frame": {}}
+        self._team_voice_threads: List[threading.Thread] = []
+        # Kaynak başına durum: "game" = oyunun kendi sesi, "discord" = Discord sesi
+        self.team_voice_status: Dict[str, Dict[str, Any]] = {
+            src: {"running": False, "device": "", "error": "", "mode": "", "segments": 0,
+                  "last_text": "", "last_reply": "", "frame": {}}
+            for src in ("game", "discord")
+        }
         self._team_voice_last_reply: float = 0.0
         self.footstep_detector = None
         self.footstep_status: Dict[str, Any] = {"running": False, "device": "", "error": "", "sample_rate": 0}
@@ -178,8 +182,12 @@ class AutoGameTracker:
         self._radar_thread.start()
         self._footstep_thread = threading.Thread(target=self._footstep_loop, daemon=True)
         self._footstep_thread.start()
-        self._team_voice_thread = threading.Thread(target=self._team_voice_loop, daemon=True, name="team-voice")
-        self._team_voice_thread.start()
+        self._team_voice_threads = [
+            threading.Thread(target=self._team_voice_loop, args=(src,), daemon=True, name=f"voice-{src}")
+            for src in ("game", "discord")
+        ]
+        for th in self._team_voice_threads:
+            th.start()
         print("[*] Gelişmiş Canlı Takip, VAD & CS2 Sohbet Takipçisi Başlatıldı!")
 
     def stop(self):
@@ -415,23 +423,43 @@ class AutoGameTracker:
     # =========================================================================
     # TAKIM ARKADAŞLARININ SESİ (oyun sesi -> konuşma parçası -> yazı -> cevap)
     # =========================================================================
-    def _team_voice_loop(self):
-        """team_voice_listen açıkken kulaklığa giden oyun sesini dinler. Hata olsa da ölmez."""
+    # Kaynak -> (açma anahtarı, işlem adları)
+    DISCORD_EXES = ["Discord.exe", "DiscordPTB.exe", "DiscordCanary.exe"]
+
+    def _voice_source_exes(self, src: str) -> List[str]:
+        if src == "discord":
+            return self.DISCORD_EXES
+        try:
+            from game_profiles import get_profile
+            return [e for e in (get_profile().processes or []) if e]
+        except Exception:
+            return []
+
+    def _team_voice_loop(self, src: str = "game"):
+        """Bir ses kaynağını (oyun ya da Discord) dinler. Yalnızca o uygulamanın sesi yakalanır
+        (Windows işlem loopback'i); oyun için bu desteklenmezse kulaklık loopback'ine düşülür."""
         from footstep_detector import LoopbackCapture
+        from process_loopback import ProcessLoopbackCapture, find_root_pid
         from voice_listener import SpeechSegmenter, to_wav16k
+        import psutil
+        key = "team_voice_discord" if src == "discord" else "team_voice_listen"
+        status = self.team_voice_status[src]
         cap = None
         seg = None
+        pid = None
         cfg: Dict[str, Any] = {}
         cfg_ts = 0.0
+        pid_ts = 0.0
         tts_end = 0.0
         backoff = 2.0
 
         def _close():
-            nonlocal cap
+            nonlocal cap, pid
             if cap:
                 cap.close()
                 cap = None
-            self.team_voice_status["running"] = False
+            pid = None
+            status["running"] = False
 
         while not self._stop_event.is_set():
             try:
@@ -441,34 +469,61 @@ class AutoGameTracker:
                     cfg_ts = now
                     if seg is not None:
                         seg.update_config(cfg)
-                if not cfg.get("team_voice_listen", False):
+                if not cfg.get(key, False):
                     _close()
                     self._stop_event.wait(1.5)
                     continue
-                if cap is None:
-                    cap = LoopbackCapture(
-                        device_hint=cfg.get("footstep_device_name"),
-                        fallback_names=[cfg.get("headset_device_name") or ""],
-                    )
-                    try:
-                        cap.open()
-                    except Exception as e:
-                        self.team_voice_status.update(running=False, error=str(e))
-                        print(f"[!] Takım sesi: loopback açılamadı: {e}")
+                # Uygulama kapandıysa/yeniden açıldıysa yakalayıcıyı yenile
+                if cap is not None and pid and now - pid_ts > 3.0:
+                    pid_ts = now
+                    if not psutil.pid_exists(pid):
+                        print(f"[*] Ses kaynağı kapandı ({src}), yeniden aranacak")
                         _close()
-                        self._stop_event.wait(backoff)
-                        backoff = min(30.0, backoff * 2)
+                if cap is None:
+                    exes = self._voice_source_exes(src)
+                    pid = find_root_pid(exes) if exes else None
+                    if not pid:
+                        name = "Discord" if src == "discord" else "Oyun"
+                        status.update(running=False, error=f"{name} çalışmıyor", device="", mode="")
+                        self._stop_event.wait(3.0)
                         continue
+                    label = "Discord" if src == "discord" else exes[0]
+                    try:
+                        cap = ProcessLoopbackCapture(pid, label)
+                        cap.open()
+                        status["mode"] = "process"
+                    except Exception as e:
+                        cap = None
+                        if src == "discord":
+                            # Discord'u ayırmanın başka yolu yok: kulaklığın tamamını dinlemek oyunu da karıştırır
+                            status.update(running=False, error=str(e))
+                            print(f"[!] Discord sesi yakalanamadı: {e}")
+                            self._stop_event.wait(backoff)
+                            backoff = min(30.0, backoff * 2)
+                            continue
+                        print(f"[!] Oyun sesi ayrı yakalanamadı ({e}); kulaklığın tamamı dinlenecek")
+                        try:
+                            cap = LoopbackCapture(device_hint=cfg.get("footstep_device_name"),
+                                                  fallback_names=[cfg.get("headset_device_name") or ""])
+                            cap.open()
+                            status["mode"] = "device"
+                        except Exception as e2:
+                            cap = None
+                            status.update(running=False, error=str(e2))
+                            self._stop_event.wait(backoff)
+                            backoff = min(30.0, backoff * 2)
+                            continue
                     backoff = 2.0
+                    pid_ts = now
                     seg = SpeechSegmenter(cap.sample_rate, cfg)
-                    self.team_voice_status.update(running=True, error="", device=cap.device_name)
-                    print(f"[*] Takım sesi dinleniyor: {cap.device_name}")
+                    status.update(running=True, error="", device=cap.device_name)
+                    print(f"[*] Ses dinleniyor ({src}): {cap.device_name} [{status['mode']}]")
 
                 block = cap.read(0.5)
                 if block is None:
                     continue
                 now = time.time()
-                # Kendi sesimizi (kulaklık aynası) ya da bas-konuş kaydını duymamak için sus
+                # Bot konuşurken / bas-konuş kaydı sürerken dinleme (yankı ve kendi sesimiz)
                 if self.bot.audio.is_speaking or getattr(self.bot.audio, "is_recording", False):
                     tts_end = now
                 if now - tts_end < float(cfg.get("team_voice_tts_tail", 1.0)):
@@ -476,20 +531,20 @@ class AutoGameTracker:
                     continue
                 mono = block.mean(axis=1) if block.ndim > 1 else block
                 for piece in seg.push(mono):
-                    self.team_voice_status["segments"] += 1
+                    status["segments"] += 1
                     if self.loop:
                         wav = to_wav16k(piece, seg.sr)
-                        asyncio.run_coroutine_threadsafe(self._handle_team_voice(wav), self.loop)
-                self.team_voice_status["frame"] = seg.last_frame
+                        asyncio.run_coroutine_threadsafe(self._handle_team_voice(wav, src), self.loop)
+                status["frame"] = seg.last_frame
             except Exception as e:
-                self.team_voice_status["error"] = str(e)
-                print(f"[!] Takım sesi döngüsü hatası: {e}")
+                status["error"] = str(e)
+                print(f"[!] Ses dinleme döngüsü hatası ({src}): {e}")
                 _close()
                 self._stop_event.wait(2.0)
         _close()
 
-    async def _handle_team_voice(self, wav: bytes):
-        """Takım arkadaşının konuşmasını yazıya çevirir ve (gerekirse) cevaplar."""
+    async def _handle_team_voice(self, wav: bytes, src: str = "game"):
+        """Takım arkadaşının (oyun ya da Discord) konuşmasını yazıya çevirir ve gerekirse cevaplar."""
         from voice_listener import looks_like_echo
         cfg = load_config()
         lang = (cfg.get("ai_language") or "tr").lower()
@@ -504,15 +559,17 @@ class AutoGameTracker:
         recent_bot = [h.get("bot", "") for h in self.bot.chat_history[-6:]]
         if looks_like_echo(text, recent_bot):
             return
-        self.team_voice_status["last_text"] = text
+        status = self.team_voice_status.get(src) or self.team_voice_status["game"]
+        source_tag = "discord" if src == "discord" else "team"
+        status["last_text"] = text
         now = time.time()
         if self.bot.audio.is_speaking or now - self._team_voice_last_reply < float(cfg.get("team_voice_cooldown", 6.0)):
             # Cevap vermesek de duyulanı panele yaz (konuşma kaçmasın)
-            self.bot.append_history({"user": text, "source": "team", "bot": "", "time": time.strftime("%H:%M:%S")})
+            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "time": time.strftime("%H:%M:%S")})
             return
         lock = getattr(self.bot, "_job_lock", None)
         if lock is not None and lock.locked():
-            self.bot.append_history({"user": text, "source": "team", "bot": "", "time": time.strftime("%H:%M:%S")})
+            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "time": time.strftime("%H:%M:%S")})
             return
         self._team_voice_last_reply = now
         self.bot.last_heard_text = text
@@ -522,10 +579,10 @@ class AutoGameTracker:
         except Exception as e:
             print(f"[!] Takım sesine cevap üretilemedi: {e}")
             reply = ""
-        self.team_voice_status["last_reply"] = reply
-        print(f"[Takım sesi] '{text}' -> '{reply}'")
+        status["last_reply"] = reply
+        print(f"[Ses: {src}] '{text}' -> '{reply}'")
         self.bot.append_history({
-            "user": text, "source": "team", "bot": reply, "time": time.strftime("%H:%M:%S"),
+            "user": text, "source": source_tag, "bot": reply, "time": time.strftime("%H:%M:%S"),
             "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
         })
         if not reply:

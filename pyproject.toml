@@ -23,6 +23,7 @@ dependencies = [
     "speechrecognition>=3.17.0",
     "uvicorn>=0.52.4",
     "pyaudiowpatch>=0.2.12.9",
+    "comtypes>=1.5.0",
 ]
 
 [project.scripts]

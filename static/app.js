@@ -173,7 +173,8 @@ function renderItem(item) {
         const idx = item.source === "text" ? pending.indexOf(user) : -1;
         if (idx >= 0) pending.splice(idx, 1); // zaten ekranda
         else if (user) {
-            const meta = item.source === "text" ? time : (item.source === "team" ? `🎧 takım · ${time}` : `🎤 duyulan · ${time}`);
+            const tags = { team: "🎮 oyun", discord: "🎧 Discord" };
+            const meta = item.source === "text" ? time : `${tags[item.source] || "🎤 duyulan"} · ${time}`;
             frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, meta));
         }
         if (item.bot) frag.appendChild(bubble("bot", item.bot, time, item.audio_url));
@@ -292,7 +293,10 @@ function bindUi() {
 
     $("toggle-team-voice").addEventListener("change", (e) =>
         saveCfg({ team_voice_listen: e.target.checked },
-            e.target.checked ? "🎧 Takım arkadaşları dinleniyor" : "Takım dinleme kapalı"));
+            e.target.checked ? "🎮 Oyun sesi dinleniyor" : "Oyun sesi dinlenmiyor"));
+    $("toggle-discord-voice").addEventListener("change", (e) =>
+        saveCfg({ team_voice_discord: e.target.checked },
+            e.target.checked ? "🎧 Discord dinleniyor" : "Discord dinlenmiyor"));
 
     $("persona-select").addEventListener("change", (e) => {
         const label = e.target.selectedOptions[0].textContent;
@@ -374,6 +378,7 @@ async function loadConfig() {
     setChecked("toggle-voice-playback", cfg.voice_playback_enabled !== false);
     setChecked("toggle-text-output", cfg.text_output_enabled !== false);
     setChecked("toggle-team-voice", !!cfg.team_voice_listen);
+    setChecked("toggle-discord-voice", !!cfg.team_voice_discord);
 
     if (cfg.xai_api_key_masked) $("setting-xai-key").placeholder = `Kayıtlı: ${cfg.xai_api_key_masked}`;
     if (cfg.gemini_api_key_masked) $("setting-api-key").placeholder = `Kayıtlı: ${cfg.gemini_api_key_masked}`;
