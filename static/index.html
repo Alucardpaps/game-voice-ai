@@ -11,21 +11,21 @@
 </head>
 <body>
 <div class="app">
-    <!-- ÃœST BAR: durum + 2 buton -->
+    <!-- ÜST BAR: durum + 2 buton -->
     <header class="topbar">
         <div class="brand">GAMEVOICE <b>AI</b></div>
         <div id="status-badge" class="status status-idle" role="status" aria-live="polite">
-            <span class="dot"></span><span id="status-text">HazÄ±r</span>
+            <span class="dot"></span><span id="status-text">Hazır</span>
         </div>
-        <span class="pill" title="Aktif yapay zeka">AI: <b id="header-provider">â€”</b></span>
-        <span class="pill" title="Bas-konuÅŸ kÄ±sayolu">Bas-konuÅŸ: <b id="header-hotkey">CAPS LOCK</b></span>
+        <span class="pill" title="Aktif yapay zeka">AI: <b id="header-provider">—</b></span>
+        <span class="pill" title="Bas-konuş kısayolu">Bas-konuş: <b id="header-hotkey">CAPS LOCK</b></span>
         <div class="spacer"></div>
-        <button id="btn-toggle-wheel" class="btn" title="Eylem Ã§arkÄ± (oyunda Alt+Z)">ğŸ¡ Ã‡ark</button>
-        <button id="btn-open-settings" class="btn btn-primary">âš™ï¸ Ayarlar</button>
+        <button id="btn-toggle-wheel" class="btn" title="Eylem çarkı (oyunda Alt+Z)">🎡 Çark</button>
+        <button id="btn-open-settings" class="btn btn-primary">⚙️ Ayarlar</button>
     </header>
 
     <main class="layout">
-        <!-- SOL: ayarlar ve hÄ±zlÄ± eylemler -->
+        <!-- SOL: ayarlar ve hızlı eylemler -->
         <aside class="side">
             <section class="card">
                 <div class="row">
@@ -33,21 +33,21 @@
                         <span>Oyun</span>
                         <select id="game-select"></select>
                     </label>
-                    <label class="check" title="Ã‡alÄ±ÅŸan oyunu otomatik seÃ§">
+                    <label class="check" title="Çalışan oyunu otomatik seç">
                         <input type="checkbox" id="toggle-auto-switch" checked> Oto
                     </label>
                 </div>
                 <div class="row">
                     <label class="field grow">
-                        <span>Cevap tarzÄ±</span>
+                        <span>Cevap tarzı</span>
                         <select id="persona-select">
-                            <option value="argo">ğŸ˜ Komik + Argo</option>
-                            <option value="troll">ğŸ­ Esprili</option>
-                            <option value="grok">ğŸ’€ KÃ¼fÃ¼rlÃ¼ (sert)</option>
-                            <option value="tryhard">ğŸ† Ciddi IGL</option>
-                            <option value="coach">ğŸ§˜ KoÃ§</option>
-                            <option value="cyborg">ğŸ¤– Robot</option>
-                            <option value="custom">âœï¸ Ã–zel (Ayarlar)</option>
+                            <option value="argo">😎 Komik + Argo</option>
+                            <option value="troll">🎭 Esprili</option>
+                            <option value="grok">💀 Küfürlü (sert)</option>
+                            <option value="tryhard">🏆 Ciddi IGL</option>
+                            <option value="coach">🧘 Koç</option>
+                            <option value="cyborg">🤖 Robot</option>
+                            <option value="custom">✍️ Özel (Ayarlar)</option>
                         </select>
                     </label>
                     <label class="field">
@@ -60,22 +60,22 @@
                     </label>
                 </div>
                 <div class="toggles">
-                    <label class="toggle" title="CevaplarÄ± sesli sÃ¶yle (F6)">
-                        <input type="checkbox" id="toggle-voice-playback" checked><span>ğŸ”Š Sesli cevap</span>
+                    <label class="toggle" title="Cevapları sesli söyle (F6)">
+                        <input type="checkbox" id="toggle-voice-playback" checked><span>🔊 Sesli cevap</span>
                     </label>
-                    <label class="toggle" title="CevaplarÄ± oyun sohbetine yaz (F8)">
-                        <input type="checkbox" id="toggle-text-output" checked><span>ğŸ’¬ Oyuna yaz</span>
+                    <label class="toggle" title="Cevapları oyun sohbetine yaz (F8)">
+                        <input type="checkbox" id="toggle-text-output" checked><span>💬 Oyuna yaz</span>
                     </label>
-                    <label class="toggle" title="TuÅŸa basmadan konuÅŸmalarÄ± ve CS2 olaylarÄ±nÄ± takip et">
-                        <input type="checkbox" id="toggle-auto-mode"><span>âš¡ CanlÄ± takip</span>
+                    <label class="toggle" title="Tuşa basmadan konuşmaları ve CS2 olaylarını takip et">
+                        <input type="checkbox" id="toggle-auto-mode"><span>⚡ Canlı takip</span>
                     </label>
                 </div>
             </section>
 
             <section class="card">
-                <h3>HÄ±zlÄ± tepki</h3>
+                <h3>Hızlı tepki</h3>
                 <div class="grid2">
-                    <button class="act" data-action="reply"><b>Cevap ver</b><kbd>Å</kbd></button>
+                    <button class="act" data-action="reply"><b>Cevap ver</b><kbd>Ş</kbd></button>
                     <button class="act" data-action="roast"><b>Laf sok</b><kbd>J</kbd></button>
                     <button class="act" data-action="excuse"><b>Bahane</b><kbd>K</kbd></button>
                     <button class="act" data-action="hype"><b>Gaz ver</b><kbd>I</kbd></button>
@@ -83,10 +83,10 @@
             </section>
 
             <details class="card fold" id="cs2-info-card">
-                <summary>ğŸ¯ CS2 info <span id="gsi-line" class="muted">Oyun bekleniyor</span></summary>
+                <summary>🎯 CS2 info <span id="gsi-line" class="muted">Oyun bekleniyor</span></summary>
                 <div class="radar-line" id="gsi-radar"><span class="rdot"></span><span id="gsi-radar-val">Radar temiz</span></div>
                 <div class="grid3">
-                    <button class="act sm" data-cs2-info="enemy">DÃ¼ÅŸman</button>
+                    <button class="act sm" data-cs2-info="enemy">Düşman</button>
                     <button class="act sm" data-cs2-info="clear">Temiz</button>
                     <button class="act sm" data-cs2-info="rotate">Rotate</button>
                     <button class="act sm" data-cs2-info="status">Konum+HP</button>
@@ -95,17 +95,17 @@
                 </div>
                 <div class="opts" id="banter-strip">
                     <label class="check"><input type="checkbox" data-cfg="radar_auto_callouts"> Radar infosunu otomatik yaz</label>
-                    <label class="check" title="Oyun sesindeki ayak seslerinden yÃ¶n verir (deneysel)"><input type="checkbox" data-cfg="footstep_detect"> Ayak sesinden dÃ¼ÅŸman (deneysel)</label>
+                    <label class="check" title="Oyun sesindeki ayak seslerinden yön verir (deneysel)"><input type="checkbox" data-cfg="footstep_detect"> Ayak sesinden düşman (deneysel)</label>
                     <label class="check"><input type="checkbox" data-cfg="enemy_banter_enabled"> Rakip all chat'ine cevap ver</label>
-                    <label class="check"><input type="checkbox" data-cfg="kill_taunt_enabled"> Kill sonrasÄ± laf sok</label>
+                    <label class="check"><input type="checkbox" data-cfg="kill_taunt_enabled"> Kill sonrası laf sok</label>
                     <div class="seg-row"><span>Sertlik</span>
                         <div class="seg" data-cfg-seg="banter_spice">
-                            <button type="button" data-v="soft">TatlÄ±</button>
+                            <button type="button" data-v="soft">Tatlı</button>
                             <button type="button" data-v="normal">Sert</button>
                             <button type="button" data-v="spicy">Toxic</button>
                         </div>
                     </div>
-                    <div class="seg-row"><span>Ä°nfo miktarÄ±</span>
+                    <div class="seg-row"><span>İnfo miktarı</span>
                         <div class="seg" data-cfg-seg="info_noise">
                             <button type="button" data-v="minimal">Az</button>
                             <button type="button" data-v="normal">Normal</button>
@@ -116,45 +116,45 @@
             </details>
 
             <details class="card fold">
-                <summary>ğŸ”Š HazÄ±r sesler <span class="muted" id="sb-game-name"></span></summary>
+                <summary>🔊 Hazır sesler <span class="muted" id="sb-game-name"></span></summary>
                 <div id="soundboard-grid" class="grid2"></div>
             </details>
         </aside>
 
-        <!-- SAÄ: sohbet (yazarak veya sesle) -->
+        <!-- SAĞ: sohbet (yazarak veya sesle) -->
         <section class="chat">
             <div class="chat-head">
                 <h2>Sohbet</h2>
-                <span class="muted">Yaz ya da ğŸ¤ ile konuÅŸ, AI anÄ±nda cevaplasÄ±n</span>
+                <span class="muted">Yaz ya da 🎤 ile konuş, AI anında cevaplasın</span>
                 <div class="spacer"></div>
                 <button id="btn-clear-chat" class="btn btn-ghost btn-sm">Temizle</button>
             </div>
 
             <div id="chat-messages" class="messages" aria-live="polite">
                 <div class="empty" id="welcome">
-                    <div class="empty-icon">ğŸ’¬</div>
-                    <p><b>Bir ÅŸey yaz ya da mikrofona bas.</b></p>
-                    <p class="muted">Oyundayken <kbd id="guide-hotkey-txt">CAPS LOCK</kbd> ile konuÅŸ Â· <kbd>Alt+Z</kbd> Ã§ark</p>
+                    <div class="empty-icon">💬</div>
+                    <p><b>Bir şey yaz ya da mikrofona bas.</b></p>
+                    <p class="muted">Oyundayken <kbd id="guide-hotkey-txt">CAPS LOCK</kbd> ile konuş · <kbd>Alt+Z</kbd> çark</p>
                 </div>
             </div>
 
             <form id="chat-form" class="composer" autocomplete="off">
-                <button type="button" id="btn-mic-toggle" class="mic" title="Sesle konuÅŸ (bas, konuÅŸ, tekrar bas)" aria-label="Mikrofon">
+                <button type="button" id="btn-mic-toggle" class="mic" title="Sesle konuş (bas, konuş, tekrar bas)" aria-label="Mikrofon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/>
                         <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>
                     </svg>
                     <span class="level" id="mic-level"></span>
                 </button>
-                <input type="text" id="chat-input" placeholder="Mesaj yazâ€¦ (Enter)" maxlength="300">
-                <div class="seg compact" id="chat-mode" title="AI cevap: yapay zeka cevaplar Â· SÃ¶yle: yazdÄ±ÄŸÄ±n aynen okunur">
+                <input type="text" id="chat-input" placeholder="Mesaj yaz… (Enter)" maxlength="300">
+                <div class="seg compact" id="chat-mode" title="AI cevap: yapay zeka cevaplar · Söyle: yazdığın aynen okunur">
                     <button type="button" data-mode="ai" class="on">AI cevap</button>
-                    <button type="button" data-mode="say">Aynen sÃ¶yle</button>
+                    <button type="button" data-mode="say">Aynen söyle</button>
                 </div>
-                <label class="check" title="CevabÄ± oyun sohbetine de yaz">
+                <label class="check" title="Cevabı oyun sohbetine de yaz">
                     <input type="checkbox" id="chat-to-game"> Oyuna
                 </label>
-                <button type="submit" class="btn btn-primary send" aria-label="GÃ¶nder">â¤</button>
+                <button type="submit" class="btn btn-primary send" aria-label="Gönder">➤</button>
             </form>
         </section>
     </main>
@@ -170,92 +170,92 @@
         <div class="sheet-body">
             <h4>Yapay zeka</h4>
             <div class="form2">
-                <label class="field"><span>xAI / Grok anahtarÄ± <a href="https://console.x.ai/team/default/api-keys" target="_blank">al â†—</a></span>
+                <label class="field"><span>xAI / Grok anahtarı <a href="https://console.x.ai/team/default/api-keys" target="_blank">al ↗</a></span>
                     <input type="password" id="setting-xai-key" placeholder="xai-..."></label>
-                <label class="field"><span>Gemini anahtarÄ± <a href="https://aistudio.google.com/app/apikey" target="_blank">Ã¼cretsiz al â†—</a></span>
+                <label class="field"><span>Gemini anahtarı <a href="https://aistudio.google.com/app/apikey" target="_blank">ücretsiz al ↗</a></span>
                     <input type="password" id="setting-api-key" placeholder="AIzaSy..."></label>
-                <label class="field"><span>SaÄŸlayÄ±cÄ±</span>
+                <label class="field"><span>Sağlayıcı</span>
                     <select id="setting-ai-provider">
-                        <option value="auto">Otomatik (xAI â†’ Gemini â†’ Ã§evrimdÄ±ÅŸÄ±)</option>
+                        <option value="auto">Otomatik (xAI → Gemini → çevrimdışı)</option>
                         <option value="xai">xAI Grok</option>
                         <option value="gemini">Gemini</option>
-                        <option value="offline">Ã‡evrimdÄ±ÅŸÄ± (hazÄ±r cÃ¼mleler)</option>
+                        <option value="offline">Çevrimdışı (hazır cümleler)</option>
                     </select></label>
-                <label class="field"><span>Ã–zel tarz promptu</span>
-                    <textarea id="setting-custom-prompt" rows="2" placeholder="Cevap tarzÄ± 'Ã–zel' iken kullanÄ±lÄ±r"></textarea></label>
+                <label class="field"><span>Özel tarz promptu</span>
+                    <textarea id="setting-custom-prompt" rows="2" placeholder="Cevap tarzı 'Özel' iken kullanılır"></textarea></label>
             </div>
 
             <h4>Ses</h4>
             <div class="form2">
-                <label class="field"><span>Mikrofon giriÅŸi</span><select id="setting-input-device"></select></label>
-                <label class="field"><span>Ses Ã§Ä±kÄ±ÅŸÄ± (oyunun mikrofonu)</span><select id="setting-output-device"></select>
-                    <small>Voicemod "Dummy Output" veya "CABLE Input" seÃ§in.</small></label>
-                <label class="field"><span>KulaklÄ±k aynasÄ±</span><select id="setting-headset-device"></select></label>
-                <label class="field"><span>Kendini kulaklÄ±ktan duy</span>
-                    <select id="setting-mirror-headset"><option value="true">AÃ§Ä±k</option><option value="false">KapalÄ±</option></select></label>
+                <label class="field"><span>Mikrofon girişi</span><select id="setting-input-device"></select></label>
+                <label class="field"><span>Ses çıkışı (oyunun mikrofonu)</span><select id="setting-output-device"></select>
+                    <small>Voicemod "Dummy Output" veya "CABLE Input" seçin.</small></label>
+                <label class="field"><span>Kulaklık aynası</span><select id="setting-headset-device"></select></label>
+                <label class="field"><span>Kendini kulaklıktan duy</span>
+                    <select id="setting-mirror-headset"><option value="true">Açık</option><option value="false">Kapalı</option></select></label>
                 <label class="field"><span>Seslendirici</span>
                     <select id="setting-voice">
-                        <option value="dynamic">ğŸ² Her seferinde farklÄ± ses</option>
-                        <option value="persona">ğŸ­ Tarza gÃ¶re otomatik</option>
+                        <option value="dynamic">🎲 Her seferinde farklı ses</option>
+                        <option value="persona">🎭 Tarza göre otomatik</option>
                         <option value="tr-TR-AhmetNeural">Ahmet (TR erkek)</option>
-                        <option value="tr-TR-EmelNeural">Emel (TR kadÄ±n)</option>
-                        <option value="en-US-AndrewMultilingualNeural">Andrew (Ã§ok dilli erkek)</option>
-                        <option value="en-US-BrianMultilingualNeural">Brian (Ã§ok dilli, enerjik)</option>
-                        <option value="en-US-AvaMultilingualNeural">Ava (Ã§ok dilli kadÄ±n)</option>
+                        <option value="tr-TR-EmelNeural">Emel (TR kadın)</option>
+                        <option value="en-US-AndrewMultilingualNeural">Andrew (çok dilli erkek)</option>
+                        <option value="en-US-BrianMultilingualNeural">Brian (çok dilli, enerjik)</option>
+                        <option value="en-US-AvaMultilingualNeural">Ava (çok dilli kadın)</option>
                         <option value="en-US-ChristopherNeural">Christopher (EN erkek)</option>
                         <option value="ru-RU-DmitryNeural">Dmitry (RU erkek)</option>
                     </select></label>
-                <label class="field"><span>KonuÅŸma hÄ±zÄ±</span>
+                <label class="field"><span>Konuşma hızı</span>
                     <select id="setting-rate">
-                        <option value="+0%">Normal</option><option value="+10%">HÄ±zlÄ±</option>
-                        <option value="+20%">Ã‡ok hÄ±zlÄ±</option><option value="-10%">Sakin</option>
+                        <option value="+0%">Normal</option><option value="+10%">Hızlı</option>
+                        <option value="+20%">Çok hızlı</option><option value="-10%">Sakin</option>
                     </select></label>
             </div>
-            <div class="row"><button id="btn-test-voice" class="btn" type="button">ğŸ”Š Sesi test et</button>
+            <div class="row"><button id="btn-test-voice" class="btn" type="button">🔊 Sesi test et</button>
                 <span class="muted" id="audio-device-name"></span></div>
 
-            <h4>TuÅŸlar</h4>
+            <h4>Tuşlar</h4>
             <div class="form2">
-                <label class="field"><span>Bas-konuÅŸ tuÅŸu</span>
+                <label class="field"><span>Bas-konuş tuşu</span>
                     <select id="setting-hotkey">
                         <option value="caps_lock">CAPS LOCK</option><option value="v">V</option>
                         <option value="c">C</option><option value="f8">F8</option><option value="x">X</option>
                     </select></label>
-                <label class="field"><span>Bas-konuÅŸ ÅŸekli</span>
+                <label class="field"><span>Bas-konuş şekli</span>
                     <select id="setting-listen-mode">
-                        <option value="toggle">Bas-bÄ±rak (aÃ§/kapa)</option><option value="hold">BasÄ±lÄ± tut</option>
+                        <option value="toggle">Bas-bırak (aç/kapa)</option><option value="hold">Basılı tut</option>
                     </select></label>
-                <label class="field"><span>Oyundaki chat tuÅŸu</span>
+                <label class="field"><span>Oyundaki chat tuşu</span>
                     <select id="setting-chat-key">
-                        <option value="y">Y (CS2 genel)</option><option value="u">U (CS2 takÄ±m)</option>
+                        <option value="y">Y (CS2 genel)</option><option value="u">U (CS2 takım)</option>
                         <option value="enter">Enter</option><option value="t">T</option>
                     </select></label>
-                <label class="field"><span>Oyun iÃ§i mikrofon tuÅŸu</span>
+                <label class="field"><span>Oyun içi mikrofon tuşu</span>
                     <select id="setting-game-ptt-key">
                         <option value="v">V</option><option value="mouse4">Mouse4</option>
                         <option value="mouse5">Mouse5</option><option value="both">V + Mouse4</option>
                         <option value="k">K</option><option value="c">C</option>
                     </select></label>
-                <label class="field"><span>Bot konuÅŸunca oyun mikini aÃ§</span>
-                    <select id="setting-auto-mic"><option value="true">AÃ§Ä±k</option><option value="false">KapalÄ±</option></select></label>
-                <label class="field"><span>Rastgele espri tuÅŸu</span>
+                <label class="field"><span>Bot konuşunca oyun mikini aç</span>
+                    <select id="setting-auto-mic"><option value="true">Açık</option><option value="false">Kapalı</option></select></label>
+                <label class="field"><span>Rastgele espri tuşu</span>
                     <select id="setting-type-hotkey">
                         <option value="f9">F9</option><option value="f7">F7</option><option value="f6">F6</option><option value="x">X</option>
                     </select></label>
             </div>
 
-            <h4>Oyun iÃ§i ekran (HUD)</h4>
-            <div class="row"><button id="btn-toggle-hud" class="btn" type="button">ğŸ“º HUD aÃ§ / kapat</button>
-                <span class="muted">F4 gizle Â· F10 kilidi aÃ§</span></div>
+            <h4>Oyun içi ekran (HUD)</h4>
+            <div class="row"><button id="btn-toggle-hud" class="btn" type="button">📺 HUD aç / kapat</button>
+                <span class="muted">F4 gizle · F10 kilidi aç</span></div>
 
             <details class="help">
-                <summary>Sesi oyuna nasÄ±l aktarÄ±rÄ±m?</summary>
+                <summary>Sesi oyuna nasıl aktarırım?</summary>
                 <ol>
-                    <li><b>Voicemod:</b> Ses Ã§Ä±kÄ±ÅŸÄ± = <code>Dummy Output (Voicemod)</code>, oyunda mikrofon = <code>Mikrofon (Voicemod)</code>.</li>
-                    <li><b>VB-Cable:</b> Ses Ã§Ä±kÄ±ÅŸÄ± = <code>CABLE Input</code>, oyunda mikrofon = <code>CABLE Output</code>.</li>
-                    <li>"Sesi test et" ile dene; kulaklÄ±k aynasÄ± aÃ§Ä±ksa sen de duyarsÄ±n.</li>
+                    <li><b>Voicemod:</b> Ses çıkışı = <code>Dummy Output (Voicemod)</code>, oyunda mikrofon = <code>Mikrofon (Voicemod)</code>.</li>
+                    <li><b>VB-Cable:</b> Ses çıkışı = <code>CABLE Input</code>, oyunda mikrofon = <code>CABLE Output</code>.</li>
+                    <li>"Sesi test et" ile dene; kulaklık aynası açıksa sen de duyarsın.</li>
                 </ol>
-                <p class="muted">KÄ±sayollar: Å cevap Â· J laf sok Â· K bahane Â· I gaz Â· F6 ses Â· F8 yazÄ± Â· F7 dil Â· F9 espri Â· Alt+Z Ã§ark</p>
+                <p class="muted">Kısayollar: Ş cevap · J laf sok · K bahane · I gaz · F6 ses · F8 yazı · F7 dil · F9 espri · Alt+Z çark</p>
             </details>
         </div>
         <div class="sheet-foot">
@@ -264,9 +264,9 @@
     </div>
 </div>
 
-<!-- Ã‡ARK (panelden aÃ§Ä±ldÄ±ÄŸÄ±nda) -->
-<div id="action-wheel-modal" class="modal wheel-modal hidden" role="dialog" aria-modal="true" aria-label="Eylem Ã§arkÄ±">
-    <iframe id="wheel-frame" title="Eylem Ã§arkÄ±" src="about:blank"></iframe>
+<!-- ÇARK (panelden açıldığında) -->
+<div id="action-wheel-modal" class="modal wheel-modal hidden" role="dialog" aria-modal="true" aria-label="Eylem çarkı">
+    <iframe id="wheel-frame" title="Eylem çarkı" src="about:blank"></iframe>
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
