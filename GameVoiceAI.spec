@@ -73,6 +73,7 @@ a = Analysis(
         'en_lines',
         'tts_prewarm',
         'praise',
+        'tone',
         'voice_listener',
         'process_loopback',
         'footstep_detector',
