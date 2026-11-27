@@ -46,6 +46,22 @@ Tek oyunculu (GoW, FF7, DMC5…): **yoldaş modu** — oyuna PTT basmaz, kulakl�
 
 CS2 GSI yalnızca CS2 modundayken yazılır.
 
+## CS2 konuşma analizi
+
+Taktik konuşmalar, drop/konum istekleri, övgü, gerilim ve sessizlik
+istekleri yerel kurallarla ayrılır. Taktik bilgiye gereksiz yanıt verilmez;
+bilinmeyen konum veya yapılmamış silah bırakma eylemi uydurulmaz.
+Otomatik ses yanıtları ses açıksa sesle, değilse takım yazı kanalından iletilir.
+
+`GET /api/history/analysis`, bellekteki son 100 geçmiş öğesi içindeki açıkça
+işaretlenmiş gelen konuşmaların niyet/tepki sayılarını verir. Üretilmiş radar,
+GSI ve makro mesajları sayılmaz. Bu özet tüm maçın kaydı veya oyuncu
+memnuniyeti ölçümü değildir; geçmiş temizlendiğinde sıfırlanır.
+Gerçek yerel konsol kaydının bulguları ve sınırlar: [CS2_ANALYSIS.md](CS2_ANALYSIS.md).
+
+Kod değişikliklerini mevcut EXE'ye geçirmek için `build_exe.bat` ile yeniden
+paketleyin; `start.bat`, varsa önceden oluşturulmuş EXE'yi tercih eder.
+
 ---
 
 ## Oyunun mikrofonuna bağlama

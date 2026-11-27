@@ -166,6 +166,12 @@ async def ai_test():
 async def get_history():
     return {"history": bot_service.chat_history}
 
+@app.get("/api/history/analysis")
+async def get_history_analysis():
+    """Observed incoming messages only; inferred intent is not verified game info."""
+    from conversation_analysis import summarize_messages
+    return summarize_messages(list(bot_service.chat_history))
+
 @app.post("/api/clear_history")
 async def clear_history():
     bot_service.chat_history.clear()

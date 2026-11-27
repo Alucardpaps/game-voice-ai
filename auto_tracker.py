@@ -5,6 +5,7 @@ import io
 import asyncio
 import threading
 import urllib.parse
+from conversation_analysis import decide_reply
 from typing import Optional, Dict, Any, List, Set
 import numpy as np
 import sounddevice as sd
@@ -12,6 +13,7 @@ import soundfile as sf
 from config import load_config
 import cs2_util
 import cs2_context
+import cs2_gameplay
 from cs2_util import find_cs2_console_log, strip_name_prefix
 from cs2_context import has_word, is_flame
 
@@ -133,6 +135,11 @@ class AutoGameTracker:
         self._bomb_plant_time: float = 0.0
         self._bomb_timer_called: Set[int] = set()
         self._last_killer: str = ""
+        self.losses_us: int = 0
+        self.losses_them: int = 0
+        self._won_last: Optional[bool] = None
+        self._coach_round: Any = None
+        self._last_ammo_hint: float = 0.0
 
         # Sabit Oyuncu & Takım Kimliği (İzleyici ve ölüm durumlarında karışıklığı önler)
         self.my_steamid: str = ""
@@ -338,6 +345,18 @@ class AutoGameTracker:
     # =========================================================================
     # 1.5 RADAR TARAYICI (ayrı thread) + OTOMATİK DÜŞMAN İNFOSU
     # =========================================================================
+    def _clear_radar_observations(self):
+        """Geçersiz ekran verisini canlı düşman bilgisi olarak saklama."""
+        had_visible = self.is_enemy_on_radar or bool(self.radar_enemies)
+        self._radar_tracker.reset()
+        self.radar_enemies = []
+        self.last_radar_enemy_loc = ""
+        self.last_radar_enemy_time = 0.0
+        self.is_enemy_on_radar = False
+        self._last_broadcast_radar_loc = ""
+        if had_visible:
+            self.bot._broadcast({"type": "radar_enemy_spotted", "loc": "", "visible": False})
+
     def _radar_loop(self):
         """Radarı ~7 Hz tarar. Mikrofon döngüsünden bağımsızdır; hata olsa da ölmez."""
         from cs2_radar_scanner import radar_scanner
@@ -345,6 +364,7 @@ class AutoGameTracker:
         cfg_cache: Dict[str, Any] = {}
         cfg_ts = 0.0
         was_visible = False
+        observation_context = None
         while not self._stop_event.is_set():
             try:
                 now = time.time()
@@ -352,22 +372,28 @@ class AutoGameTracker:
                     cfg_cache = load_config()
                     cfg_ts = now
                 if cfg_cache.get("active_game") != "cs2" or not cfg_cache.get("radar_enabled", True):
+                    self._clear_radar_observations()
+                    was_visible = False
                     self._stop_event.wait(1.5)
                     continue
                 if not is_game_focused("cs2"):
+                    self._clear_radar_observations()
+                    was_visible = False
                     self._stop_event.wait(0.6)
                     continue
                 phase = self.last_gsi_state.get("phase", "")
                 alive = self.last_gsi_state.get("health", 100) > 0
                 if self._gsi_ready and (not alive or phase in ("freezetime", "over", "gameover", "warmup")):
-                    self._radar_tracker.reset()
-                    if was_visible:
-                        was_visible = False
-                        self.radar_enemies = []
-                        self.bot._broadcast({"type": "radar_enemy_spotted", "loc": "", "visible": False})
+                    self._clear_radar_observations()
+                    was_visible = False
                     self._stop_event.wait(0.4)
                     continue
 
+                context = (self.last_gsi_state.get("map"), self.last_gsi_state.get("round"))
+                if context != observation_context:
+                    self._clear_radar_observations()
+                    was_visible = False
+                    observation_context = context
                 lang = (cfg_cache.get("ai_language") or "tr").lower()
                 res = radar_scanner.scan(
                     map_name=self.last_gsi_state.get("map", ""),
@@ -400,7 +426,12 @@ class AutoGameTracker:
                         self.is_enemy_on_radar = False
                         self.bot._broadcast({"type": "radar_enemy_spotted", "loc": "", "visible": False})
                     self._radar_autocall(tracks, cfg_cache, lang, now)
+                else:
+                    self._clear_radar_observations()
+                    was_visible = False
             except Exception as e:
+                self._clear_radar_observations()
+                was_visible = False
                 print(f"[!] Radar döngüsü hatası: {e}")
                 self._stop_event.wait(1.0)
             self._stop_event.wait(0.14)
@@ -565,24 +596,24 @@ class AutoGameTracker:
         now = time.time()
         if self.bot.audio.is_speaking or now - self._team_voice_last_reply < float(cfg.get("team_voice_cooldown", 6.0)):
             # Cevap vermesek de duyulanı panele yaz (konuşma kaçmasın)
-            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "time": time.strftime("%H:%M:%S")})
+            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
             return
         lock = getattr(self.bot, "_job_lock", None)
         if lock is not None and lock.locked():
-            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "time": time.strftime("%H:%M:%S")})
+            self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
             return
         self._team_voice_last_reply = now
         self.bot.last_heard_text = text
         self.bot.audio.set_state("thinking")
         try:
-            reply = strip_name_prefix(await self._analyze_intent_and_reply(text, lang) or "")
+            reply = strip_name_prefix(await self._voice_reply(text, lang, channel="discord" if src == "discord" else "team") or "")
         except Exception as e:
             print(f"[!] Takım sesine cevap üretilemedi: {e}")
             reply = ""
         status["last_reply"] = reply
         print(f"[Ses: {src}] '{text}' -> '{reply}'")
         self.bot.append_history({
-            "user": text, "source": source_tag, "bot": reply, "time": time.strftime("%H:%M:%S"),
+            "user": text, "source": source_tag, "bot": reply, "incoming_text": text, "time": time.strftime("%H:%M:%S"),
             "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
         })
         if not reply:
@@ -848,6 +879,10 @@ class AutoGameTracker:
         text = strip_name_prefix(text or "").strip()
         if not text:
             return
+        critical = label in ("BOMB_TIMER", "DEATH_INFO", "RADAR", "RADAR (manuel)", "HIT_INFO") or label.startswith("BOMB")
+        if not critical and time.time() < getattr(self, "_quiet_until", 0.0):
+            print(f"[*] Susma isteği: '{label}' söylenmedi")
+            return
         self.last_comment_time = time.time()
         # TEK KANAL: info -> yazı, tepki/espri -> ses. Aynı cümle hem yazılıp hem söylenmez
         # ("both" modu config.output_mode ile geri açılabilir).
@@ -1041,21 +1076,22 @@ class AutoGameTracker:
         source = "allchat" if is_enemy_or_all else "teamchat"
         # Her mesaj cevap beklenmeden panele düşer (eskiden cevap gelene kadar görünmüyordu)
         self.bot.append_history({"user": msg, "sender": clean_sender, "source": source, "bot": "",
-                                 "time": time.strftime("%H:%M:%S")})
+                                 "incoming_text": msg, "time": time.strftime("%H:%M:%S")})
 
-        # Her mesaja değil, cevap verilmeye değer olanlara cevap (chat_policy)
-        from chat_policy import chat_reply_reason
+        # Türüne göre: cevaplanmayacaksa (sus, taktik callout, gürültü, rakiplerin kendi sohbeti) burada dur
+        from conversation_analysis import decide_reply
         banter_ok = bool(cfg.get("enemy_banter_enabled", True))
-        reason = chat_reply_reason(msg, is_enemy_or_all, known_self | {my_name_lower}, lang, banter_enabled=banter_ok)
-        if is_enemy_or_all and not banter_ok:
-            reason = None  # "Rakip all chat'ine cevap ver" kapalı
-        if not reason:
-            print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}) {clean_sender}: {msg}")
+        pre = decide_reply(msg, channel="all" if is_enemy_or_all else "team", lang=lang,
+                           my_names=list(known_self | {my_name_lower}), banter_enabled=banter_ok)
+        if pre["intent"] == "quiet_request" and not is_enemy_or_all:
+            self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
+        if pre["mode"] == "none":
+            print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
             return
 
         # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı)
         cd = float(cs2_context.mode_profile(self.game_mode)["chat_cooldown"])
-        if reason == "flame":
+        if pre["mode"] == "banter":
             cd *= 0.5
         last_by = getattr(self, "_last_chat_by", {})
         self._last_chat_by = last_by
@@ -1077,87 +1113,25 @@ class AutoGameTracker:
         config = load_config()
         lang = config.get("ai_language", "tr").lower()
         
-        lower = msg.lower()
-        quick_reply = ""
+        from conversation_analysis import decide_reply
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
-        if not my_name or my_name.lower() in ("ben", "player", ""):
-            my_name = "Alucard"
-        # Konum yalnızca biliniyorsa kullanılır; bilinmiyorsa konumlu hazır cevaplar atlanır
-        loc = cs2_util.get_localized_callout(self.my_last_loc, lang=lang) if self.my_last_loc else ""
-        enemy_loc = self.get_enemy_callout(lang=lang)
-        b_raw = self.last_gsi_state.get("bomb_loc") or ""
-
-        if lang == "tr":
-            if False:
-                pass
-            elif has_word(lower, ["rush a", "a rush", "a push", "a git"]):
-                quick_reply = f"Tamamdır {sender}, A'ya akıyoruz flashlayıp girin."
-            elif has_word(lower, ["rush b", "b rush", "b push", "b git"]):
-                quick_reply = f"Tamamdır {sender}, B'ye koşuyoruz durmayın!"
-            elif has_word(lower, ["a gel", "a gelin", "a da adam"]):
-                quick_reply = f"Geliyorum {sender}, A açısını tutun düşmeyin!"
-            elif has_word(lower, ["b gel", "b gelin", "b de adam"]):
-                quick_reply = f"Geliyorum {sender}, dayan B'ye dönüyorum!"
-            elif b_raw and has_word(lower, ["bomba", "c4", "nereye kurdu", "plant"]):
-                b_loc = cs2_util.get_localized_callout(b_raw, lang=lang)
-                quick_reply = f"{sender} bomba {b_loc}."
-            elif enemy_loc and has_word(lower, ["nerede", "nerde", "info", "nerdeler", "ses var mı"]):
-                quick_reply = f"{sender} düşman {enemy_loc}."
-            elif has_word(lower, ["helal", "adamsın", "güzel vuruş", "eline sağlık", "krall"]):
-                quick_reply = f"Eyvallah {sender}, böyle devam ediyoruz!"
-            elif has_word(lower, ["save", "eco", "alma", "silah sakla"]):
-                quick_reply = f"Aynen {sender}, silahları saklayalım sonraki ele odaklanın."
-            elif has_word(lower, ["nt", "sağlık olsun", "canın sağolsun"]):
-                quick_reply = f"Sağlık olsun {sender}, toparlarız sıkıntı yok."
-            elif has_word(lower, ["sa", "selam", "merhaba"]):
-                quick_reply = f"Aleykümselam {sender}, hoş geldin."
-            elif has_word(lower, ["pus", "bekle", "çıkma", "peekleme"]):
-                quick_reply = f"Tamamdır {sender}, beklemedeyim."
-            elif has_word(lower, ["ez", "kolay", "noob", "bot", "çöp"]):
-                quick_reply = f"Oyun daha bitmedi {sender}, scoreboard'a bakıp konuşalım."
-        elif lang == "ru":
-            if False:
-                pass
-            elif has_word(lower, ["rush a", "раш а"]):
-                quick_reply = f"Принял {sender}, рашим А с флешками!"
-            elif has_word(lower, ["rush b", "раш б"]):
-                quick_reply = f"Погнали {sender}, выходим на Б!"
-            elif enemy_loc and has_word(lower, ["где", "инфо", "шаги"]):
-                quick_reply = f"{sender} враг {enemy_loc}."
-            elif has_word(lower, ["хорош", "красава", "красиво"]):
-                quick_reply = f"Спасибо {sender}, продолжаем раунд!"
-        else:
-            if False:
-                pass
-            elif has_word(lower, ["rush a", "push a"]):
-                quick_reply = f"Copy that {sender}, rushing A with utility!"
-            elif has_word(lower, ["rush b", "push b"]):
-                quick_reply = f"On it {sender}, rushing B together!"
-            elif enemy_loc and has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
-                quick_reply = f"{sender} enemy {enemy_loc}."
-            elif has_word(lower, ["nice", "wp", "good job", "clean"]):
-                quick_reply = f"Thanks {sender}, let's keep winning."
-            elif has_word(lower, ["save", "eco"]):
-                quick_reply = f"Agreed {sender}, saving weapons for next round."
-            elif has_word(lower, ["nt", "unlucky"]):
-                quick_reply = f"Unlucky {sender}, we got the next one."
-
-        # Gönderen gerçekten rakip mi? (allplayers varsa takım bilgisinden; yoksa all chat = rakip say)
-        sender_is_enemy = is_enemy_or_all
+        # Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır: all chat'e takım arkadaşı da yazabilir.
+        sender_is_enemy: Optional[bool] = None
         for p in self.last_allplayers.values():
             if (p.get("name") or "").strip().lower() == sender.strip().lower() and p.get("team"):
                 sender_is_enemy = bool(self.my_team) and p.get("team") != self.my_team
                 break
-
-        flame = is_flame(msg, lang)
-        if is_enemy_or_all and not flame:
-            # All chat nezaket kalıpları
-            if has_word(lower, ["glhf", "gl hf", "gl", "hf"]):
-                quick_reply = {"en": "gl hf, may the better aim win.", "ru": "gl hf, пусть победит лучший."}.get(lang, "gl hf, iyi olan kazansın.")
-            elif has_word(lower, ["gg", "ggwp", "gg wp", "wp"]):
-                quick_reply = {"en": "gg wp.", "ru": "gg wp."}.get(lang, "gg wp, eyvallah.")
-        if flame:
-            quick_reply = ""  # laf atana kalıp cevap değil, bağlamlı dalaşma
+        decision = decide_reply(
+            msg, channel="all" if is_enemy_or_all else "team", lang=lang,
+            my_names=list(getattr(self, "_known_my_names", set())) + [my_name],
+            sender_is_enemy=sender_is_enemy, banter_enabled=bool(config.get("enemy_banter_enabled", True)),
+            known={"enemy_loc": self.get_enemy_callout(lang=lang)},
+        )
+        print(f"[Sohbet] {sender}: {msg} -> tür={decision['intent']} cevap={decision['mode']}")
+        if decision["mode"] == "none":
+            return
+        quick_reply = decision["reply"] if decision["mode"] == "template" else ""
+        flame = decision["mode"] == "banter"
 
         if quick_reply:
             reply = quick_reply
@@ -1168,9 +1142,9 @@ class AutoGameTracker:
             history = self.rivals.lines(sender)
             spice = config.get("banter_spice", "normal")
             if not sender_is_enemy and spice == "spicy":
-                spice = "normal"  # takım arkadaşına karşı bir kademe yumuşak
-            if is_enemy_or_all or flame:
-                system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, sender_is_enemy, spice)
+                spice = "normal"  # rakip doğrulanmadı / takım arkadaşı: bir kademe yumuşak
+            if flame:
+                system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, bool(sender_is_enemy), spice)
                 try:
                     raw_reply = await asyncio.wait_for(
                         self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
@@ -1178,23 +1152,20 @@ class AutoGameTracker:
                     raw_reply = ""  # aşağıda hazır cevaba düşer
             else:
                 if lang == "en":
-                    prompt = (
-                        f"In CS2 ({cs2_context.map_display(ctx['map'])}), teammate '{sender}' typed in team chat: '{msg}'. "
-                        f"Respond like a real CS2 teammate in strictly 3-6 words, punchy, 1 sentence in English."
-                    )
+                    prompt = (f"Teammate '{sender}' wrote in team chat: '{msg}'. Reply like a real teammate in 3-8 words. "
+                              "Do not invent positions, money or actions you didn't do.")
                 elif lang == "ru":
-                    prompt = f"В CS2 тиммейт '{sender}' написал в командный чат: '{msg}'. Ответь кратко в 3-6 слов на русском."
+                    prompt = (f"Тиммейт '{sender}' написал в командный чат: '{msg}'. Ответь как тиммейт, 3-8 слов. "
+                              "Не выдумывай позиции, деньги и действия.")
                 else:
-                    prompt = (
-                        f"CS2 ({cs2_context.map_display(ctx['map'])}) oyununda takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. "
-                        f"Ona en fazla 3-6 kelimelik kısa, net ve doğal tek bir gamer cümlesiyle cevap ver."
-                    )
+                    prompt = (f"Takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. Gerçek bir takım arkadaşı gibi "
+                              "3-8 kelimeyle cevap ver. Konum, para ya da yapmadığın bir eylem uydurma.")
                 try:
                     raw_reply = await asyncio.wait_for(self.bot.brain.generate_response(prompt), timeout=7.0)
                 except asyncio.TimeoutError:
                     raw_reply = ""
             reply = (raw_reply or "").strip().strip('"')
-            if not reply and (is_enemy_or_all or flame):
+            if not reply and flame:
                 reply = cs2_context.offline_comeback(lang, sender, ctx)
             self.rivals.add_line(sender, sender, msg)
             if reply:
@@ -1252,6 +1223,7 @@ class AutoGameTracker:
 
             item = {
                 "user": text,
+                "incoming_text": text, "source": "auto_speech",
                 "bot": reply,
                 "time": time.strftime("%H:%M:%S"),
                 "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
@@ -1272,6 +1244,7 @@ class AutoGameTracker:
             print(f"[Canlı Takip] Beklenmedik ses işleme hatası: {e}")
             self.bot.audio.set_state("idle")
         finally:
+            self.bot.audio.set_state("idle")
             self._busy = False
 
     async def _analyze_intent_and_reply(self, text: str, lang: str) -> str:
@@ -1282,46 +1255,28 @@ class AutoGameTracker:
                 return await self.bot.brain.generate_response(text)
         except Exception:
             pass
-        lower = text.lower()
-        
+        return await self._voice_reply(text, lang, channel="team")
+
+    async def _voice_reply(self, text: str, lang: str, channel: str = "team") -> str:
+        """Duyulan konuşmaya türüne göre cevap: sus/taktik -> sessiz, övgü/teselli/istek -> hazır,
+        soru/hitap -> AI. Hiçbir cevap konum/para uydurmaz."""
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
-        if not my_name or my_name.lower() in ("ben", "player", ""):
-            my_name = "Alucard"
-        # Sadece bilinen veri: düşman radarda görünmüyorsa / bomba konumu yoksa hazır cevap yok,
-        # soru AI'ye gider (eskiden "Mid tutuyorum", "tabanca attım" gibi uydurma cevaplar dönüyordu)
-        enemy_loc = self.get_enemy_callout(lang=lang)
-        b_raw = self.last_gsi_state.get("bomb_loc") or ""
-        bomb_loc = cs2_util.get_localized_callout(b_raw, lang=lang) if b_raw else ""
-
-        if lang == "tr":
-            if bomb_loc and has_word(lower, ["bomba nerede", "bomba nerde", "c4 nerde", "c4 nerede"]):
-                return f"Bomba {bomb_loc}!"
-            elif enemy_loc and has_word(lower, ["nerede", "nerdeler", "nerde", "info ver", "ses var mı"]):
-                return f"Düşman {enemy_loc}!"
-            elif has_word(lower, ["helal", "adamsın", "güzel vuruş", "eline sağlık", "krall"]):
-                return "Eyvallah kral, devam!"
-        elif lang == "ru":
-            if bomb_loc and has_word(lower, ["где бомба", "где пачка"]):
-                return f"Бомба {bomb_loc}!"
-            elif enemy_loc and has_word(lower, ["где", "инфа", "инфу", "шаги", "откуда"]):
-                return f"Враг {enemy_loc}!"
-            elif has_word(lower, ["красава", "хорош", "молодец"]):
-                return "Спасибо бро, тащим дальше!"
-        else:
-            if bomb_loc and has_word(lower, ["where is bomb", "bomb where"]):
-                return f"Bomb {bomb_loc}!"
-            elif enemy_loc and has_word(lower, ["where", "info", "callout", "steps", "footsteps"]):
-                return f"Enemy {enemy_loc}!"
-            elif has_word(lower, ["nice", "wp", "good job", "clutch", "clean"]):
-                return "Thanks, let's keep it rolling."
-
-        # Özel kelime yoksa AI'den ultra kısa yanıt al
-        raw_r = await self.bot.brain.generate_response(text)
-        if raw_r:
-            if not raw_r.startswith(f"{my_name} (") and not (":" in raw_r[:30] and "(" in raw_r[:15]):
-                return f"{raw_r}"
-            return raw_r
-        return ""
+        decision = decide_reply(
+            text, channel=channel, lang=lang,
+            my_names=list(getattr(self, "_known_my_names", set())) + [my_name],
+            known={"enemy_loc": self.get_enemy_callout(lang=lang)},
+        )
+        print(f"[Ses] '{text}' -> tür={decision['intent']} cevap={decision['mode']}")
+        if decision["intent"] == "quiet_request":
+            self._quiet_until = time.time() + 120.0  # "sus" dendi: 2 dk gereksiz yorum yok
+        if decision["mode"] == "none":
+            return ""
+        if decision["mode"] == "template":
+            return decision["reply"]
+        try:
+            return await asyncio.wait_for(self.bot.brain.generate_response(text), timeout=7.0) or ""
+        except asyncio.TimeoutError:
+            return ""
 
     # =========================================================================
     # 3. CS2 GSI CANLI OYUN & TAKIM DURUMU (SPECTATOR DÜZELTMELİ)
@@ -1452,8 +1407,15 @@ class AutoGameTracker:
             is_t_side = "T" in my_team.upper() and "C" not in my_team.upper()
             if my_team:
                 self.score_us, self.score_them = (t_s, ct_s) if is_t_side else (ct_s, t_s)
+                ct_l = int((map_info.get("team_ct") or {}).get("consecutive_round_losses") or 0)
+                t_l = int((map_info.get("team_t") or {}).get("consecutive_round_losses") or 0)
+                self.losses_us, self.losses_them = (t_l, ct_l) if is_t_side else (ct_l, t_l)
         except (TypeError, ValueError):
             pass
+        # Kendi durumumuz ve silahlarımız (izlerken başkasınınkini kullanma)
+        me_obj = my_info if my_info else (player_obj if (is_local_player and not p_obj_spectarget) else {})
+        me_state = me_obj.get("state", {}) if me_obj else {}
+        me_weapons = me_obj.get("weapons", {}) if me_obj else {}
 
         # Kullanıcının anlık konumunu, baktığı yönü (forward) ve callout bölgesini daima hafızaya kaydet
         p_forward = my_info.get("forward") or (player_obj.get("forward") if is_local_player else "") or ""
@@ -1807,17 +1769,27 @@ class AutoGameTracker:
                 self.my_last_loc or ("T Spawn" if my_team == "T" else "CT Spawn"),
                 lang=lang,
             )
+            import random
             from fallback_pool import get_dynamic_round_start_speech
-            event_text, action_type = get_dynamic_round_start_speech(
-                map_name=map_name,
-                team=my_team,
-                lang=lang,
-                name=my_name,
-                loc=loc_val,
-                round_num=int(round_num or 1),
-                my_money=int(my_money or 0),
-                avg_money=int(avg_m or 0),
+            rctx = cs2_gameplay.round_context(self.game_mode, int(round_num or 0), self.score_us, self.score_them)
+            event_text, action_type = cs2_gameplay.round_start_call(
+                lang, int(my_money or 0), my_team, rctx, self.losses_us, self.losses_them, self._won_last
             )
+            # Sıradan full alım elinde bazen harita taktiği (ekonomi söylenecek kadar ilginç değil)
+            plain_full = action_type == "ROUND_START_FULL" and not (
+                rctx.get("last_of_half") or rctx.get("match_point_us") or rctx.get("match_point_them")
+            ) and cs2_gameplay.enemy_econ(rctx, self.losses_them, None) == ""
+            if not event_text or (plain_full and random.random() < 0.5):
+                event_text, action_type = get_dynamic_round_start_speech(
+                    map_name=map_name,
+                    team=my_team,
+                    lang=lang,
+                    name=my_name,
+                    loc=loc_val,
+                    round_num=int(round_num or 0) + 1,  # map.round 0'dan başlar; havuz 1-tabanlı
+                    my_money=int(my_money or 0),
+                    avg_money=int(avg_m or 0),
+                )
         # OLAY 5.5: SAYI ÜSTÜNLÜĞÜ / DEZAVANTAJI (MAN ADVANTAGE - CT ve T'ye özel taktik)
         # (Koşul gerçekten duyurulacak bir durum varken eşleşmeli; yoksa canlı her pakette bu
         #  elif yakalayıp aşağıdaki bomba/el sonu olaylarını yutuyordu.)
@@ -1878,11 +1850,22 @@ class AutoGameTracker:
                 except Exception:
                     event_text = template.replace("{name}", my_name).replace("{loc}", loc_val)
             else:
-                # Site bilinmiyor: yanlış site söylemek yerine kısa uyarı
+                # Site bilinmiyor (normal maçta GSI bomba konumu göndermez): yanlış site söyleme
                 event_text = {"en": "Bomb planted!", "ru": "Бомба установлена!"}.get(lang, "Bomba kuruldu!")
-            tip = cs2_context.bomb_site_tip(map_name, my_team, bomb_loc, lang)
+            tip = cs2_context.bomb_site_tip(map_name, my_team, bomb_loc, lang) if bomb_loc else ""
             if tip:
                 event_text = tip  # haritaya özel retake / post-plant planı genel cümleden daha işe yarar
+            elif not known_site and cs2_gameplay.side_key(my_team) == "CT":
+                # Konum bilinmiyor: kendi yerimizi bomba yeri diye söyleme
+                event_text = {"tr": "Bomba kuruldu, site belli değil; sese ve radara göre birlikte dönün.",
+                              "en": "Bomb's down, site unknown; rotate together on sound and radar.",
+                              "ru": "Бомба заложена, плент неизвестен; крутимся вместе по звуку и радару."}.get(lang, "")
+            if cs2_gameplay.side_key(my_team) == "CT" and current_health > 0:
+                has_kit = bool(me_state.get("defusekit"))
+                kit_txt = {"tr": ("Kitim var, ben açarım." if has_kit else "Kitim yok."),
+                           "en": ("I have a kit, I'll defuse." if has_kit else "No kit on me."),
+                           "ru": ("Кит есть, я дефузю." if has_kit else "Кита нет.")}.get(lang, "")
+                event_text = f"{event_text} {kit_txt}".strip()
             action_type = "BOMB_PLANTED"
         elif mprof["bomb"] and bomb_state == "defused" and last_b != "defused" and cooled:
             import random
@@ -1935,7 +1918,8 @@ class AutoGameTracker:
 
         # BOMBA SAYACI: kurulunca zamanı kaydet, 10 sn kala takıma net uyarı
         if mprof["bomb"]:
-            if bomb_state == "planted" and last_b != "planted":
+            # Defuse iptali yeni bir kurulum değildir; çalışan sayacı yeniden başlatma.
+            if bomb_state == "planted" and last_b not in ("planted", "defusing"):
                 self._bomb_plant_time = now
                 self._bomb_timer_called = set()
             if bomb_state in ("defused", "exploded") or round_phase in ("over", "freezetime"):
@@ -1952,12 +1936,37 @@ class AutoGameTracker:
                     secs_left = 40.0 - (now - self._bomb_plant_time)
                 if 0 < secs_left <= 10.5 and 10 not in self._bomb_timer_called and self.bot.auto_mode:
                     self._bomb_timer_called.add(10)
-                    line = cs2_context.bomb_timer_line(lang, my_team, 10, map_name, bomb_loc)
+                    line = cs2_context.bomb_timer_line(lang, my_team, 10, map_name, bomb_loc,
+                                                       has_kit=bool(me_state.get("defusekit")) if current_health > 0 else None)
                     asyncio.create_task(self._emit(line, "BOMB_TIMER", type_chat=True, speak=current_health > 0))
 
-        # KILL SONRASI LAF SOKMA (all chat, moda göre sıklık)
-        if action_type == "SELF_KILL":
-            self._maybe_kill_taunt(victim_name, lang, config, mprof, round_kills, round_killhs > self._last_round_killhs, now)
+        # El sonucu: bir sonraki elin ekonomi tahmini için
+        if round_phase == "over" and last_phase != "over" and win_team and my_team:
+            self._won_last = win_team.upper() == my_team.upper()
+
+        # KILL SONRASI LAF SOKMA (all chat, moda ve kill türüne göre)
+        my_kill_now = current_health > 0 and last_h > 0 and current_kills > last_k and round_kills > self._last_round_kills
+        if my_kill_now:
+            aw = cs2_gameplay.active_weapon(me_weapons)
+            flavor = cs2_gameplay.kill_flavor(
+                aw.get("name", ""), aw.get("type", ""), int(me_state.get("flashed") or 0), int(me_state.get("smoked") or 0),
+                current_health, round_killhs > self._last_round_killhs, round_kills, int(me_state.get("equip_value") or 0),
+                cs2_gameplay.round_context(self.game_mode, int(round_num or 0), self.score_us, self.score_them),
+            )
+            self._maybe_kill_taunt(victim_name, lang, config, mprof, round_kills, round_killhs > self._last_round_killhs, now, flavor)
+
+        # KİŞİSEL KOÇ (yalnızca HUD'a; takıma yazılmaz/söylenmez)
+        if config.get("coach_hints_enabled", True) and current_health > 0 and me_state:
+            if round_phase == "live" and last_phase == "freezetime" and mprof["economy"] and self._coach_round != round_num:
+                self._coach_round = round_num
+                rctx = cs2_gameplay.round_context(self.game_mode, int(round_num or 0), self.score_us, self.score_them)
+                for hint in cs2_gameplay.buy_phase_hints(lang, my_team, me_state, me_weapons, rctx):
+                    self.bot._broadcast({"type": "coach", "text": hint})
+            elif round_phase == "live" and now - self._last_ammo_hint > 20.0:
+                hint = cs2_gameplay.low_ammo_hint(lang, me_weapons)
+                if hint:
+                    self._last_ammo_hint = now
+                    self.bot._broadcast({"type": "coach", "text": hint})
 
         self._last_flashed = current_flashed
         self._last_burning = current_burning
@@ -2044,6 +2053,8 @@ class AutoGameTracker:
                 break
         ctx["i_killed"] = self.rivals.i_killed.get(key, 0)
         ctx["killed_me"] = self.rivals.killed_me.get(key, 0)
+        ctx["their_loss_streak"] = self.losses_them
+        ctx["our_loss_streak"] = self.losses_us
         return ctx
 
     def _build_death_info(self, lang: str, killer: Dict[str, Any], round_kills: int, enemies_left: Optional[int], now: float) -> str:
@@ -2092,7 +2103,7 @@ class AutoGameTracker:
         return ", ".join(parts)
 
     def _maybe_kill_taunt(self, victim: str, lang: str, config: Dict[str, Any], mprof: Dict[str, Any],
-                          round_kills: int, headshot: bool, now: float) -> None:
+                          round_kills: int, headshot: bool, now: float, flavor: Optional[List[str]] = None) -> None:
         """Kill sonrası genel sohbete laf sokar. Moda göre sıklık; spam yok."""
         import random
         if not (config.get("kill_taunt_enabled", True) and config.get("enemy_banter_enabled", True)):
@@ -2101,13 +2112,18 @@ class AutoGameTracker:
             return
         if now - self._last_taunt_time < mprof["taunt_gap"] or self._round_taunts >= mprof["taunts_per_round"]:
             return
+        flavor = flavor or []
         chance = mprof["taunt_chance"] + (0.25 if round_kills >= 3 else 0.0) + (0.1 if headshot else 0.0)
-        if random.random() > min(0.9, chance):
+        if any(f in flavor for f in ("knife", "zeus")):
+            chance = 0.95  # bıçak/Zeus kill'i lafsız geçmez
+        elif any(f in flavor for f in ("blind", "low_hp", "through_smoke", "eco_frag")):
+            chance += 0.3
+        if random.random() > min(0.95, chance):
             return
         self._last_taunt_time = now
         self._round_taunts += 1
         ctx = self._ctx_for(victim, lang)
-        ctx.update({"headshot": headshot, "round_kills": round_kills})
+        ctx.update({"headshot": headshot, "round_kills": round_kills, "flavor": flavor})
         asyncio.ensure_future(self._send_taunt(victim, lang, ctx, config.get("banter_spice", "normal")))
 
     async def _send_taunt(self, victim: str, lang: str, ctx: Dict[str, Any], spice: str) -> None:
@@ -2117,6 +2133,12 @@ class AutoGameTracker:
             reply = await self.bot.brain._complete(system, user, max_tokens=40, use_history=False)
         except Exception as e:
             print(f"[!] Taunt AI hatası: {e}")
+        if not (reply or "").strip():
+            special = [f for f in ctx.get("flavor", []) if f in cs2_gameplay.SPECIAL_TAUNT.get(lang, {})]
+            if special:
+                import random
+                pool = cs2_gameplay.SPECIAL_TAUNT[lang][special[0]]
+                reply = random.choice(pool).format(name=victim or {"tr": "kanka", "en": "buddy"}.get(lang, "bro"))
         reply = strip_name_prefix(reply or "").strip().strip('"') or cs2_context.offline_taunt(lang, victim, ctx)
         if victim:
             self.rivals.add_line(victim, "me", reply)

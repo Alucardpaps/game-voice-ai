@@ -597,30 +597,35 @@ class BotService:
             return
 
         async with self._job_lock:
-            user_text = await asyncio.to_thread(self.audio.stop_listening_and_transcribe)
-            if not user_text:
-                return
+            try:
+                user_text = await asyncio.to_thread(self.audio.stop_listening_and_transcribe)
+                if not user_text:
+                    return
 
-            self.last_heard_text = user_text
-            self.audio.set_state("thinking")
-            bot_reply = await self.brain.generate_response(user_text)
+                self.last_heard_text = user_text
+                self.audio.set_state("thinking")
+                bot_reply = await self.brain.generate_response(user_text)
 
-            import urllib.parse
-            item = {
-                "user": user_text,
-                "bot": bot_reply,
-                "time": time.strftime("%H:%M:%S"),
-                "audio_url": f"/api/tts?text={urllib.parse.quote(bot_reply)}" if bot_reply else None,
-            }
-            self.append_history(item)
+                import urllib.parse
+                item = {
+                    "user": user_text,
+                    "incoming_text": user_text,
+                    "source": "microphone",
+                    "bot": bot_reply,
+                    "time": time.strftime("%H:%M:%S"),
+                    "audio_url": f"/api/tts?text={urllib.parse.quote(bot_reply)}" if bot_reply else None,
+                }
+                self.append_history(item)
 
-            if bot_reply:
-                do_type, do_speak = self.deliver_mode("talk")
-                if do_type:
-                    self.type_in_game_chat(bot_reply, team_only=True)
-                if do_speak:
-                    await self.audio.speak_text(bot_reply)
-                else:
+                if bot_reply:
+                    do_type, do_speak = self.deliver_mode("talk")
+                    if do_type:
+                        self.type_in_game_chat(bot_reply, team_only=True)
+                    if do_speak:
+                        await self.audio.speak_text(bot_reply)
+            finally:
+                # Deliberate silence and provider failures must also release the HUD.
+                if not self.audio.is_speaking:
                     self.audio.set_state("idle")
 
     async def chat(self, text: str, mode: str = "ai", to_game: bool = False) -> Dict[str, Any]:
