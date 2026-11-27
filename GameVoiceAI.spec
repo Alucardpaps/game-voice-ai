@@ -7,7 +7,7 @@ root = Path(SPECPATH)
 extra_datas = [(str(root / 'static'), 'static')]
 extra_binaries = []
 extra_hidden = []
-for pkg in ('sounddevice', 'numpy', 'webview', 'pythonnet', 'edge_tts'):
+for pkg in ('sounddevice', 'numpy', 'webview', 'pythonnet', 'edge_tts', 'comtypes', 'pyaudiowpatch'):
     try:
         d, b, h = collect_all(pkg)
         extra_datas += d
@@ -70,6 +70,14 @@ a = Analysis(
         'cs2_radar_scanner',
         'mss',
         'fallback_pool',
+        'en_lines',
+        'tts_prewarm',
+        'praise',
+        'voice_listener',
+        'process_loopback',
+        'footstep_detector',
+        'comtypes',
+        'pyaudiowpatch',
         *extra_hidden,
     ],
     hookspath=[],

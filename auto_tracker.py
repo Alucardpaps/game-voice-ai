@@ -51,11 +51,9 @@ class AutoGameTracker:
         self.max_speech_duration = 10.0   # Aşırı uzun kayıtları kes
         
         # Otonom Yorum & Canlı Olay Ayarları
-        self.auto_commentary_enabled = False  # Rastgele saçma otonom monologları kapat (kullanıcıyı rahatsız etmez)
         self.last_speech_time = time.time()
         self.last_comment_time = 0.0
         self.event_cooldown = 7.0         # Olaylar arası en az bekleme süresi (sn) (3.5 yerine 7.0)
-        self.commentary_interval = 120.0  # Sessizlikte otonom konuşma başlatma süresi (sn)
         self._round_start_announced_round: int = -1
         self._last_damage_alert_time: float = 0.0
         
@@ -2339,77 +2337,3 @@ class AutoGameTracker:
         """Mevcut düşman ve ping çağrılarını çatışma ve ayak sesi infosu sistemine yönlendirir."""
         await self.trigger_tactical_info(kind="enemy", source=source)
 
-    # =========================================================================
-    # 4. OTONOM PROAKTİF SOHBET (Sessizlikte Takım İsimleriyle Konuşma)
-    # =========================================================================
-    async def _trigger_proactive_thought(self):
-        """Oyun sessizken takımın genel verisine ve oyuncu isimlerine göre otonom konuşma başlatır."""
-        from game_detector import is_game_focused
-        if not is_game_focused("cs2"):
-            return
-        if not self.last_gsi_state.get("map") or not self._gsi_ready:
-            return
-
-        config = load_config()
-        lang = config.get("ai_language", "tr").lower()
-        
-        try:
-            from game_profiles import get_profile
-            gname = get_profile().name
-        except Exception:
-            gname = "CS2"
-
-        map_name = self.last_gsi_state.get("map", "")
-        alive_team = self.last_gsi_state.get("alive_teammates", [])
-        team_str = ", ".join(alive_team[:3]) if alive_team else "takım arkadaşları"
-        spectating = self.last_gsi_state.get("spectating", "")
-        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
-        if not my_name or my_name.lower() in ("ben", "player", ""):
-            my_name = "Alucard"
-        loc = cs2_util.get_localized_callout(self.my_last_loc or "Mid", lang=lang)
-
-        if lang == "tr":
-            prompt = (
-                f"[DURUM]: {gname} haritası: {map_name}. Senin ismin: {my_name}, konumun: {loc}. "
-                f"Hayatta olan takım arkadaşları: {team_str}. "
-                f"{f'Şu an izlenen oyuncu: {spectating}.' if spectating else ''} "
-                "Oyun içi sesli sohbet sessiz. "
-                "Takım arkadaşlarına hitaben en fazla 4-7 kelimelik, enerjik, esprili, hafif absürt veya zeki "
-                "bir Türk oyuncu gibi sesli sohbete takıl ya da kısa taktik/durum kontrolü yap."
-            )
-        elif lang == "ru":
-            prompt = (
-                f"[СИТУАЦИЯ]: Игра {gname}, карта: {map_name}. Живые тиммейты: {team_str}. "
-                f"{f'Наблюдаем за: {spectating}.' if spectating else ''} "
-                "В голосовом чате тишина. "
-                "Обратись к тиммейтам, скажи СТРОГО 4-7 слов, смешную, бодрую или абсурдную геймерскую фразу."
-            )
-        else:
-            prompt = (
-                f"[SITUATION]: {gname} map: {map_name}. Alive teammates: {team_str}. "
-                f"{f'Spectating: {spectating}.' if spectating else ''} "
-                "Voice chat is quiet. "
-                "Drop an ultra-short (strictly 4-7 words max) funny, witty, slightly absurd or energetic gamer banter into the mic."
-            )
-
-        if getattr(self.bot, "_job_lock", None) is not None and self.bot._job_lock.locked():
-            return
-        reply = await self.bot.brain.generate_response(prompt)
-        reply = strip_name_prefix(reply)
-        if reply and not self.bot.audio.is_speaking:
-            reply = reply.strip().strip('"').strip("'")
-            if not reply.startswith(f"{my_name} (") and not (":" in reply[:25] and "(" in reply[:15]):
-                reply = f"{reply}"
-            item = {
-                "user": "[Otonom Oyun Takibi]",
-                "bot": reply,
-                "time": time.strftime("%H:%M:%S"),
-                "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}",
-            }
-            self.bot.append_history(item)
-            if self.bot.text_enabled:
-                self.bot.type_in_game_chat(reply, team_only=True)
-            if self.bot.voice_enabled:
-                await self.bot.audio.speak_text(reply)
-            else:
-                self.bot.audio.set_state("idle")

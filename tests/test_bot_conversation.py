@@ -4,12 +4,16 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 import time
+import os
+import sys
 import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from unittest.mock import AsyncMock, Mock
 
 
 def processing_method():
-    tree = ast.parse(Path(__file__).with_name("bot_service.py").read_text(encoding="utf-8"))
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "bot_service.py").read_text(encoding="utf-8"))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "BotService")
     method = next(n for n in cls.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "stop_and_process")
     namespace = {"asyncio": asyncio, "time": time}
