@@ -97,6 +97,7 @@ function handle(msg) {
         case "gsi_update": setTelemetry(msg.telemetry); break;
         case "radar_enemy_spotted": setRadar(msg.loc, msg.visible); break;
         case "info_skipped": setLine(`ℹ ${msg.reason || "İnfo atlandı"}`); break;
+        case "coach": if (msg.text) setLine(`🎯 ${msg.text}`); break;
         case "game_changed": if (msg.game) { setGame(msg.game); setLine(`${msg.game.name} modu`); } break;
         case "hud_click_through": setBodyMode(null, msg.enabled); break;
     }

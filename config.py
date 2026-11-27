@@ -57,7 +57,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "tts_prewarm": True,              # hazır cümleleri önceden seslendir (gecikmesiz)
     "enemy_banter_enabled": True,     # karşı takım / all chat ile dalaşma
     "kill_taunt_enabled": True,       # kill sonrası all chat'e laf sokma (sıklık oyun moduna göre)
-    "banter_spice": "normal",         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
+    "banter_spice": "normal",
+    "coach_hints_enabled": True,      # HUD'da kişisel hatırlatma (zırh/kit/util/şarjör) — takıma gitmez         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
 }
 
 _cache: Dict[str, Any] = {"mtime": None, "data": None}

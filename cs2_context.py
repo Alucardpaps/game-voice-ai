@@ -472,6 +472,10 @@ def build_banter_prompt(
         facts.append(f"{sender} killed me {ctx['killed_me']}x")
     if ctx.get("my_loc"):
         facts.append(f"my spot {ctx['my_loc']}")
+    if ctx.get("their_loss_streak", 0) >= 2:
+        facts.append(f"they lost {ctx['their_loss_streak']} rounds in a row")
+    if ctx.get("our_loss_streak", 0) >= 3:
+        facts.append(f"we lost {ctx['our_loss_streak']} in a row (be self-aware)")
     facts_s = "; ".join(facts)
     hist_s = " | ".join(f"{w}: {t}" for w, t in history[-4:])
 
@@ -526,6 +530,13 @@ def build_taunt_prompt(lang: str, victim: str, ctx: Dict[str, Any], spice: str =
         bits.append(f"{ctx['round_kills']} kills this round")
     if ctx.get("i_killed", 0) >= 2:
         bits.append(f"killed {victim} {ctx['i_killed']}x this match")
+    from cs2_gameplay import FLAVOR_TEXT
+    ft = FLAVOR_TEXT.get(lang, FLAVOR_TEXT["en"])
+    for f in ctx.get("flavor") or []:
+        if f in ft:
+            bits.append(ft[f])
+    if ctx.get("their_loss_streak", 0) >= 2:
+        bits.append(f"they lost {ctx['their_loss_streak']} in a row")
     facts = "; ".join(bits)
     if lang == "tr":
         system = (f"CS2'de az önce rakibi vurdun, genel sohbete kısa laf sokuyorsun. Ton: {tone} {spice_rule} {_HARD_LIMITS['tr']} "
@@ -616,18 +627,33 @@ def offline_taunt(lang: str, victim: str, ctx: Dict[str, Any]) -> str:
     return random.choice(cands).format(name=name)
 
 
-def bomb_timer_line(lang: str, team: str, secs_left: int, map_name: str, bomb_loc: str) -> str:
+def bomb_timer_line(lang: str, team: str, secs_left: int, map_name: str, bomb_loc: str,
+                    has_kit: Optional[bool] = None) -> str:
+    """10 sn uyarısı. CT'de kendi kit durumumuz biliniyorsa ona göre net karar söyler
+    (kitle defuse 5 sn, kitsiz 10 sn: 10 sn kala kitsiz yetişmez)."""
     is_t = "T" in (team or "").upper() and "C" not in (team or "").upper()
     if lang == "en":
         if is_t:
             return f"{secs_left}s on the bomb, hold the angle, don't peek."
+        if has_kit is True:
+            return f"{secs_left}s left, I have a kit, cover me, I'm defusing."
+        if has_kit is False:
+            return f"{secs_left}s left, no kit, can't make it; saving."
         return f"{secs_left}s left! Kit can still defuse, no kit save."
     if lang == "ru":
         if is_t:
             return f"{secs_left} сек до взрыва, держите угол, не пикайте."
+        if has_kit is True:
+            return f"{secs_left} сек, кит есть, прикройте, дефузю."
+        if has_kit is False:
+            return f"{secs_left} сек, кита нет, не успею, сейв."
         return f"{secs_left} сек! С китом успеешь, без кита сейв."
     if is_t:
         return f"Bombaya {secs_left} saniye, açıyı tutun peek atmayın."
+    if has_kit is True:
+        return f"{secs_left} saniye, kitim var açıyorum, koruyun!"
+    if has_kit is False:
+        return f"{secs_left} saniye, kitim yok yetişmez, silahı kurtarıyorum."
     return f"{secs_left} saniye kaldı! Kit varsa açar, yoksa silahı kurtar."
 
 
@@ -656,6 +682,7 @@ class RadarTracker:
 
     def reset(self) -> None:
         self.tracks = []
+        self._raw_hist = []
 
     @staticmethod
     def _dist(a: Dict[str, Any], e: Dict[str, Any]) -> Tuple[float, float]:
@@ -670,6 +697,9 @@ class RadarTracker:
         """Bu karenin noktalarını işler; doğrulanmış track listesini döndürür."""
         from collections import Counter
 
+        # Expired tracks must not be revived by one new observation after a
+        # capture pause (alt-tab, disabled radar, or a new round).
+        self.tracks = [t for t in self.tracks if now - t["last_seen"] <= self.ttl]
         self.note_raw_count(len(enemies), now)
         unmatched = list(range(len(enemies)))
         pairs = []
@@ -706,12 +736,12 @@ class RadarTracker:
         self.tracks = [t for t in self.tracks if now - t["last_seen"] <= self.ttl]
 
         for t in self.tracks:
-            votes = [v for v in t["zone_votes"] if v]
+            votes = t["zone_votes"]
             if not votes:
                 continue
             best, n = Counter(votes).most_common(1)[0]
             # İlk bölge: basit çoğunluk. Bölge değişimi: oyların %60'ı ve en az 3 oy.
-            if not t["zone"]:
+            if not t["zone"] and best and n / len(votes) >= 0.6:
                 t["zone"] = best
             elif best != t["zone"] and n >= 3 and n / len(votes) >= 0.6:
                 t["prev_zone"] = t["zone"]

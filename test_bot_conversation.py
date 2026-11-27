@@ -1,0 +1,88 @@
+"""Exercise the real service method without starting audio, hotkeys or GSI."""
+import ast
+import asyncio
+from pathlib import Path
+from types import SimpleNamespace
+import time
+import unittest
+from unittest.mock import AsyncMock, Mock
+
+
+def processing_method():
+    tree = ast.parse(Path(__file__).with_name("bot_service.py").read_text(encoding="utf-8"))
+    cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "BotService")
+    method = next(n for n in cls.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "stop_and_process")
+    namespace = {"asyncio": asyncio, "time": time}
+    exec(compile(ast.Module(body=[method], type_ignores=[]), "bot_service.py", "exec"), namespace)
+    return namespace["stop_and_process"]
+
+
+class ConversationDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    def service(self, reply="Anlaşıldı."):
+        return SimpleNamespace(
+            audio=SimpleNamespace(
+                is_recording=True, is_speaking=False,
+                stop_listening_and_transcribe=Mock(return_value="B rush geliyor"),
+                set_state=Mock(), speak_text=AsyncMock(),
+            ),
+            brain=SimpleNamespace(generate_response=AsyncMock(return_value=reply)),
+            _job_lock=None, last_heard_text="", append_history=Mock(),
+            deliver_mode=Mock(return_value=(True, False)), type_in_game_chat=Mock(),
+        )
+
+    async def test_deliberate_silence_returns_idle_without_sending(self):
+        bot = self.service("")
+        await processing_method()(bot)
+        bot.audio.set_state.assert_called_with("idle")
+        bot.type_in_game_chat.assert_not_called()
+        bot.audio.speak_text.assert_not_awaited()
+        entry = bot.append_history.call_args.args[0]
+        self.assertEqual(entry["incoming_text"], "B rush geliyor")
+        self.assertEqual(entry["source"], "microphone")
+        self.assertIsNone(entry["audio_url"])
+
+    async def test_provider_failure_releases_state_and_job(self):
+        bot = self.service()
+        bot.brain.generate_response.side_effect = RuntimeError("provider failed")
+        with self.assertRaises(RuntimeError):
+            await processing_method()(bot)
+        bot.audio.set_state.assert_called_with("idle")
+        self.assertFalse(bot._job_lock.locked())
+
+    async def test_text_response_is_team_only(self):
+        bot = self.service()
+        await processing_method()(bot)
+        bot.type_in_game_chat.assert_called_once_with("Anlaşıldı.", team_only=True)
+        bot.audio.speak_text.assert_not_awaited()
+
+    async def test_voice_response_uses_one_channel(self):
+        bot = self.service()
+        bot.deliver_mode.return_value = (False, True)
+        await processing_method()(bot)
+        bot.audio.speak_text.assert_awaited_once_with("Anlaşıldı.")
+        bot.type_in_game_chat.assert_not_called()
+
+    async def test_tracker_records_tactical_message_without_reply(self):
+        from auto_tracker import AutoGameTracker
+        bot = self.service()
+        tracker = AutoGameTracker(bot)
+        await tracker._process_chat_message("teammate", "they are rushing lobby")
+        bot.brain.generate_response.assert_not_awaited()
+        bot.type_in_game_chat.assert_not_called()
+        entry = bot.append_history.call_args.args[0]
+        self.assertEqual(entry["incoming_text"], "they are rushing lobby")
+        self.assertEqual(entry["source"], "team_chat")
+        self.assertEqual(entry["bot"], "")
+
+    async def test_tracker_records_quiet_request_without_retaliation(self):
+        from auto_tracker import AutoGameTracker
+        bot = self.service()
+        tracker = AutoGameTracker(bot)
+        await tracker._process_chat_message("player", "stfu", is_enemy_or_all=True)
+        bot.brain.generate_response.assert_not_awaited()
+        bot.type_in_game_chat.assert_not_called()
+        self.assertEqual(bot.append_history.call_args.args[0]["source"], "all_chat")
+
+
+if __name__ == "__main__":
+    unittest.main()
