@@ -21,3 +21,6 @@ config.json
 EXE/
 vbcable/
 *.lnk
+
+# Ayar yedekleri (API anahtarı içerir)
+config.*.json
