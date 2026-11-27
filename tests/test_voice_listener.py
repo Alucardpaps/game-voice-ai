@@ -87,7 +87,7 @@ def test_team_voice_reply_flow(monkeypatch):
     heard = iter(["aga bu el nasıl oynayalım", "Oha kanka bot musun lan", "a", "ikinci soru geldi kanka"])
     spoken, history = [], []
 
-    async def fake_reply(text):
+    async def fake_reply(text, **kw):
         return "Oha kanka bot musun lan!"
 
     async def fake_speak(text):
@@ -127,7 +127,7 @@ def test_discord_source_is_labelled(monkeypatch):
     async def fake_speak(text):
         pass
 
-    async def fake_reply(text):
+    async def fake_reply(text, **kw):
         return "Geliyorum kanka!"
 
     bot = SimpleNamespace(

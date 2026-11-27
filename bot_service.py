@@ -604,7 +604,8 @@ class BotService:
 
                 self.last_heard_text = user_text
                 self.audio.set_state("thinking")
-                bot_reply = await self.brain.generate_response(user_text)
+                import tone as tone_mod
+                bot_reply = await self.brain.generate_response(user_text, persona=tone_mod.persona_for("chat", load_config()))
 
                 import urllib.parse
                 item = {
@@ -646,7 +647,8 @@ class BotService:
         self.last_heard_text = text
         self.audio.set_state("thinking")
         try:
-            reply = await self.brain.generate_response(text)
+            import tone as tone_mod
+            reply = await self.brain.generate_response(text, persona=tone_mod.persona_for("chat", load_config()))
         except Exception as e:
             print(f"[!] Sohbet cevabı üretilemedi: {e}")
             reply = ""
@@ -703,11 +705,15 @@ class BotService:
             cfg = load_config()
             lang = cfg.get("ai_language", "tr").lower()
             my_name = getattr(self.tracker, "my_name", None) or "Alucard"
-            loc = getattr(self.tracker, "my_last_loc", None) or "Mid"
+            loc = getattr(self.tracker, "my_last_loc", None) or ""
             import cs2_util
-            loc = cs2_util.get_localized_callout(loc, lang)
+            import tone as tone_mod
+            loc = cs2_util.get_localized_callout(loc, lang) if loc else {"en": "here", "ru": "тут"}.get(lang, "burada")
             reply = strip_name_prefix(reply.strip().strip('"').strip("'"))
             reply = reply.replace("{loc}", loc).replace("{name}", my_name)
+            macro_area = "banter" if action in ("roast", "grok") else ("praise" if action == "hype" else "chat")
+            reply = tone_mod.stylize(reply, "chat" if macro_area == "banter" else macro_area, lang,
+                                     tone_mod.tone_for(macro_area, cfg))
             bind_key = cfg.get("game_ptt_key", "v")
             if bind_key in ("mouse4", "mouse5", "both"):
                 bind_key = "v"

@@ -574,9 +574,9 @@ class AIBrain:
             return "gemini"
         return "offline"
 
-    def get_system_instruction(self) -> str:
+    def get_system_instruction(self, persona: Optional[str] = None) -> str:
         config = load_config()
-        persona = config.get("selected_persona", "troll")
+        persona = persona or config.get("selected_persona", "troll")
         lang = (config.get("ai_language") or "tr").lower()
         # Dile göre doğru persona sözlüğünü seç
         if lang == "ru":
@@ -821,27 +821,28 @@ class AIBrain:
             print(f"[!] Tüm AI sağlayıcıları başarısız: {last_error}")
         return ""
 
-    async def generate_response(self, user_text: str) -> str:
-        """Kullanıcının veya oyundaki insanların dediklerine karşılık yanıt üretir."""
+    async def generate_response(self, user_text: str, persona: Optional[str] = None) -> str:
+        """Kullanıcının veya oyundaki insanların dediklerine karşılık yanıt üretir.
+
+        persona: alan tonundan gelen kişilik (yoksa ana cevap tarzı). Cevap verilip
+        verilmeyeceği çağıran tarafta (conversation_analysis.decide_reply) kararlaştırılır;
+        burada her metin kalıptan geçirilmez (panel sohbetinde boş cevap dönüyordu).
+        """
         if not user_text.strip():
             return ""
 
         config = load_config()
-        persona = config.get("selected_persona", "troll")
+        persona = persona or config.get("selected_persona", "troll")
         lang = config.get("ai_language", "tr").lower()
-        from conversation_analysis import contextual_reply
         from game_profiles import get_profile
         is_cs2 = get_profile().supports_gsi
-        contextual = contextual_reply(user_text, lang) if is_cs2 else None
-        if contextual is not None:
-            return self._remember(user_text, contextual) if contextual else ""
         fallback = ({"en": "Didn't catch that, say it again?", "ru": "Не расслышал, повтори пожалуйста."}.get(lang, "Tam duyamadım, tekrar eder misin?")
                     if is_cs2 else self._offline_reply(persona))
 
         if self.active_provider() == "offline":
             return self._remember(user_text, fallback)
 
-        system_prompt = self.get_system_instruction()
+        system_prompt = self.get_system_instruction(persona)
         if lang == "en":
             system_prompt += "\n\nCRITICAL: Respond ONLY in English. STRICTLY 6 to 10 words maximum in 1 complete sentence with punctuation. Never ramble or cut off. Sound like a native English-speaking gamer on voice comms: casual, contractions (he's, I'm, don't), real slang (nt, lit, one-shot, trade me, ez), short and punchy. Never formal or textbook: no words like secure, coordinate, utilize, eliminate, commence; don't say boys or team every line; at most one exclamation mark."
         elif lang == "ru":

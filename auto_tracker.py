@@ -6,6 +6,7 @@ import asyncio
 import threading
 import urllib.parse
 from conversation_analysis import decide_reply
+import tone as tone_mod
 from typing import Optional, Dict, Any, List, Set
 import numpy as np
 import sounddevice as sd
@@ -32,6 +33,8 @@ class AutoGameTracker:
     """
     # info_noise="minimal" iken hiç söylenmeyen olaylar
     NOISY_EVENTS = {"FLASHED", "BURNING", "DAMAGE_TAKEN"}
+    # "Övgü" tonunu alan olaylar (geri kalanı "İnfo")
+    PRAISE_EVENTS = {"SELF_KILL", "ROUND_WIN", "ROUND_LOSS", "FORM", "TEAMMATE_PRAISE"}
     # Takım sohbetine YAZILAN olaylar (geri kalanlar yalnızca sesli tepki)
     CHAT_EVENTS = {
         "RADAR", "BOMB_PLANTED", "BOMB_DROPPED", "BOMB_DEFUSING", "BOMB_DEFUSED",
@@ -881,6 +884,10 @@ class AutoGameTracker:
         if not critical and time.time() < getattr(self, "_quiet_until", 0.0):
             print(f"[*] Susma isteği: '{label}' söylenmedi")
             return
+        # Ton: övgü olayları "Övgü", diğerleri "İnfo" başlığının tonunu alır (bilgi değişmez)
+        cfg_t = load_config()
+        area = "praise" if label in self.PRAISE_EVENTS else "info"
+        text = tone_mod.stylize(text, area, (cfg_t.get("ai_language") or "tr").lower(), tone_mod.tone_for(area, cfg_t))
         self.last_comment_time = time.time()
         # TEK KANAL: info -> yazı, tepki/espri -> ses. Aynı cümle hem yazılıp hem söylenmez
         # ("both" modu config.output_mode ile geri açılabilir).
@@ -1129,6 +1136,9 @@ class AutoGameTracker:
         if decision["mode"] == "none":
             return
         quick_reply = decision["reply"] if decision["mode"] == "template" else ""
+        if quick_reply:
+            area = "banter" if is_enemy_or_all else "chat"
+            quick_reply = tone_mod.stylize(quick_reply, "chat", lang, tone_mod.tone_for(area, config), rate=1.0)
         flame = decision["mode"] == "banter"
 
         if quick_reply:
@@ -1138,7 +1148,7 @@ class AutoGameTracker:
         else:
             ctx = self._ctx_for(sender, lang)
             history = self.rivals.lines(sender)
-            spice = config.get("banter_spice", "normal")
+            spice = tone_mod.spice_for(config)
             if not sender_is_enemy and spice == "spicy":
                 spice = "normal"  # rakip doğrulanmadı / takım arkadaşı: bir kademe yumuşak
             if flame:
@@ -1159,7 +1169,8 @@ class AutoGameTracker:
                     prompt = (f"Takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. Gerçek bir takım arkadaşı gibi "
                               "3-8 kelimeyle cevap ver. Konum, para ya da yapmadığın bir eylem uydurma.")
                 try:
-                    raw_reply = await asyncio.wait_for(self.bot.brain.generate_response(prompt), timeout=7.0)
+                    raw_reply = await asyncio.wait_for(
+                        self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", config)), timeout=7.0)
                 except asyncio.TimeoutError:
                     raw_reply = ""
             reply = (raw_reply or "").strip().strip('"')
@@ -1269,10 +1280,12 @@ class AutoGameTracker:
             self._quiet_until = time.time() + 120.0  # "sus" dendi: 2 dk gereksiz yorum yok
         if decision["mode"] == "none":
             return ""
+        cfg = load_config()
         if decision["mode"] == "template":
-            return decision["reply"]
+            return tone_mod.stylize(decision["reply"], "chat", lang, tone_mod.tone_for("chat", cfg), rate=1.0)
         try:
-            return await asyncio.wait_for(self.bot.brain.generate_response(text), timeout=7.0) or ""
+            return await asyncio.wait_for(
+                self.bot.brain.generate_response(text, persona=tone_mod.persona_for("chat", cfg)), timeout=7.0) or ""
         except asyncio.TimeoutError:
             return ""
 
@@ -2153,7 +2166,7 @@ class AutoGameTracker:
         self._last_manual_banter = now
         config = load_config()
         lang = (config.get("ai_language") or "tr").lower()
-        spice = config.get("banter_spice", "normal")
+        spice = tone_mod.spice_for(config)
         reply = ""
         if kind == "gg":
             reply = random.choice({
@@ -2302,6 +2315,7 @@ class AutoGameTracker:
             print(f"[*] Taktik info atlandı ({kind_key}): oyundan yeterli veri yok")
             return ""
         last_callout = getattr(self, "_last_tactical_callout", "")
+        callout = tone_mod.stylize(callout, "info", lang, tone_mod.tone_for("info", load_config()))
         if callout == last_callout and now - getattr(self, "_last_tactical_time", 0) < 6.0:
             return ""  # aynı info art arda gitmesin
         self._last_tactical_time = now

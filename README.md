@@ -26,7 +26,8 @@ Paketlemek için `build_exe.bat` (çıktı `EXE\GameVoiceAI.exe`). Kod değişin
 | Bölüm | İş |
 | --- | --- |
 | Sohbet | Yaz ya da 🎤 ile konuş, AI anında cevaplasın. **Aynen söyle**: yazdığın okunur. **Oyuna**: cevap oyun sohbetine de yazılır. |
-| Cevap tarzı | Komik + Argo (varsayılan), Esprili, Küfürlü, IGL, Koç, Robot, Özel |
+| Cevap tarzı | Başlıklara ayrılmış: **Sert** (küfürlü) · **Eğlenceli** (komik argo, esprili) · **Ciddi** (IGL, koç, robot) · Özel |
+| 🎚️ Ton başlıkları | Sohbet, İnfo, Övgü ve Rakibe laf için ayrı ton (ör. sohbet sert, info ciddi). "Ana tarz" üstteki seçimi izler; "Sade" ek eklemez. Ton bilgiyi değiştirmez, ağzı değiştirir. |
 | 🔊 Sesli cevap / 💬 Oyuna yaz | Cevaplar mikrofondan söylensin / oyun sohbetine yazılsın (F6 / F8) |
 | 🎮 Oyun sesini dinle / 🎧 Discord'u dinle | Takım arkadaşlarının konuşmasını duyup cevap verir (aşağıya bakın) |
 | ⚡ Canlı takip | CS2 olayları, radar, sohbet kaydı ve mikrofon VAD'ı |

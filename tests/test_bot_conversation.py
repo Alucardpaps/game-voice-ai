@@ -16,7 +16,7 @@ def processing_method():
     tree = ast.parse((Path(__file__).resolve().parents[1] / "bot_service.py").read_text(encoding="utf-8"))
     cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "BotService")
     method = next(n for n in cls.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "stop_and_process")
-    namespace = {"asyncio": asyncio, "time": time}
+    namespace = {"asyncio": asyncio, "time": time, "load_config": lambda: {}}
     exec(compile(ast.Module(body=[method], type_ignores=[]), "bot_service.py", "exec"), namespace)
     return namespace["stop_and_process"]
 

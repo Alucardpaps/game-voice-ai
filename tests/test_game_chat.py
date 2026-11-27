@@ -23,7 +23,7 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
     async def fake_complete(system, user, max_tokens=50, use_history=False):
         return "Skor tablosuna bak da öyle konuş kanka!"
 
-    async def fake_response(prompt):
+    async def fake_response(prompt, **kw):
         return "AI cevabı"
 
     async def fake_speak(text):

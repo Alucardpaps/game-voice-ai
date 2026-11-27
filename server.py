@@ -69,6 +69,10 @@ class ConfigModel(BaseModel):
     radar_auto_callouts: Optional[bool] = None
     footstep_detect: Optional[bool] = None
     team_voice_listen: Optional[bool] = None
+    tone_chat: Optional[str] = None
+    tone_info: Optional[str] = None
+    tone_praise: Optional[str] = None
+    tone_banter: Optional[str] = None
     team_voice_discord: Optional[bool] = None
     footstep_device_name: Optional[str] = None
 
@@ -161,6 +165,17 @@ async def update_config(model: ConfigModel):
 async def ai_test():
     res = await bot_service.brain.test_connection()
     return {"status": "success" if res.get("ok") else "error", **res}
+
+@app.get("/api/tones")
+async def api_tones():
+    """Ton seçenekleri (başlıklara göre) ve alanların şu anki tonu."""
+    import tone as tone_mod
+    cfg = load_config()
+    return {
+        "options": tone_mod.options(),
+        "areas": [{"id": a, "label": tone_mod.AREA_LABELS[a], "value": (cfg.get(f"tone_{a}") or "auto"),
+                   "effective": tone_mod.tone_for(a, cfg)} for a in tone_mod.AREAS],
+    }
 
 @app.get("/api/history")
 async def get_history():

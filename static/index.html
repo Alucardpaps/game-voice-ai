@@ -41,13 +41,21 @@
                     <label class="field grow">
                         <span>Cevap tarzı</span>
                         <select id="persona-select">
-                            <option value="argo">😎 Komik + Argo</option>
-                            <option value="troll">🎭 Esprili</option>
-                            <option value="grok">💀 Küfürlü (sert)</option>
-                            <option value="tryhard">🏆 Ciddi IGL</option>
-                            <option value="coach">🧘 Koç</option>
-                            <option value="cyborg">🤖 Robot</option>
-                            <option value="custom">✍️ Özel (Ayarlar)</option>
+                            <optgroup label="Sert">
+                                <option value="grok">💀 Sert küfürlü</option>
+                            </optgroup>
+                            <optgroup label="Eğlenceli">
+                                <option value="argo">😎 Komik argo</option>
+                                <option value="troll">🎭 Esprili</option>
+                            </optgroup>
+                            <optgroup label="Ciddi">
+                                <option value="tryhard">🏆 Ciddi IGL</option>
+                                <option value="coach">🧘 Koç</option>
+                                <option value="cyborg">🤖 Robot</option>
+                            </optgroup>
+                            <optgroup label="Özel">
+                                <option value="custom">✍️ Özel (Ayarlar)</option>
+                            </optgroup>
                         </select>
                     </label>
                     <label class="field">
@@ -77,6 +85,12 @@
                     </label>
                 </div>
             </section>
+
+            <details class="card fold" id="tone-card">
+                <summary>🎚️ Ton başlıkları <span class="muted" id="tone-summary">hepsi ana tarzda</span></summary>
+                <p class="muted tone-hint">Her başlık ayrı tonda konuşabilir. "Ana tarz" üstteki cevap tarzını izler. Ton bilgiyi değiştirmez, sadece ağzı değiştirir.</p>
+                <div class="tone-grid" id="tone-grid"></div>
+            </details>
 
             <section class="card">
                 <h3>Hızlı tepki</h3>
@@ -278,6 +292,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=25"></script>
+<script src="/static/app.js?v=26"></script>
 </body>
 </html>

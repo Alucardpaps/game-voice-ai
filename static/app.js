@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     connect();
     await loadConfig();
     loadGames();
+    loadTones();
     loadSoundboard();
     loadDevices();
 });
@@ -302,7 +303,7 @@ function bindUi() {
 
     $("persona-select").addEventListener("change", (e) => {
         const label = e.target.selectedOptions[0].textContent;
-        saveCfg({ selected_persona: e.target.value }, `Cevap tarzı: ${label}`);
+        saveCfg({ selected_persona: e.target.value }, `Cevap tarzı: ${label}`).then(loadTones);
     });
     $("lang-select").addEventListener("change", async (e) => {
         try { await post("/api/language/set", { language: e.target.value }); } catch (err) { toast("Dil değiştirilemedi"); }
@@ -482,6 +483,44 @@ async function saveSettings() {
     await loadConfig();
     if (xai || gem) $("btn-test-ai").click(); // anahtar girildiyse hemen dene, sonucu göster
     else $("settings-modal").classList.add("hidden");
+}
+
+// ---------------------------------------------------------------- ton başlıkları
+async function loadTones() {
+    let d;
+    try { d = await api("/api/tones"); } catch (e) { return; }
+    const grid = $("tone-grid");
+    grid.innerHTML = "";
+    const groups = {};
+    (d.options || []).forEach((o) => { (groups[o.group] = groups[o.group] || []).push(o); });
+    const optLabel = Object.fromEntries((d.options || []).map((o) => [o.id, o.label]));
+    const summary = () => {
+        const custom = (d.areas || []).filter((a) => a.value !== "auto");
+        $("tone-summary").textContent = custom.length
+            ? custom.map((a) => `${a.label.split(" ")[1]}: ${(optLabel[a.value] || a.value).replace(/^\S+\s/, "")}`).join(" · ")
+            : "hepsi ana tarzda";
+    };
+    (d.areas || []).forEach((a) => {
+        const lab = el("label", "", a.label);
+        lab.htmlFor = `tone-${a.id}`;
+        const sel = document.createElement("select");
+        sel.id = `tone-${a.id}`;
+        sel.appendChild(new Option(`Ana tarz (${(optLabel[a.effective] || "").replace(/^\S+\s/, "")})`, "auto"));
+        Object.entries(groups).forEach(([g, list]) => {
+            const og = document.createElement("optgroup");
+            og.label = g;
+            list.forEach((o) => og.appendChild(new Option(o.label, o.id)));
+            sel.appendChild(og);
+        });
+        sel.value = a.value;
+        sel.addEventListener("change", async () => {
+            await saveCfg({ [`tone_${a.id}`]: sel.value }, `${a.label}: ${sel.selectedOptions[0].textContent}`);
+            a.value = sel.value;
+            summary();
+        });
+        grid.append(lab, sel);
+    });
+    summary();
 }
 
 // ---------------------------------------------------------------- oyun
