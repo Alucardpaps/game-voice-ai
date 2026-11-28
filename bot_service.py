@@ -566,6 +566,15 @@ class BotService:
         self._broadcast({"type": "state", "state": new_state})
 
     def _on_volume_update(self, level: float):
+        # Saniyede 20 kez tüm pencerelere (panel, HUD, çark) yayın yerine: sessizlikte hiç,
+        # konuşurken yalnızca seviye belirgin değişince ya da 0,15 sn'de bir
+        now = time.time()
+        last_lvl, last_t = getattr(self, "_vol_last", (0.0, 0.0))
+        if level < 0.03 and last_lvl < 0.03:
+            return
+        if abs(level - last_lvl) < 0.04 and now - last_t < 0.15:
+            return
+        self._vol_last = (level, now)
         self._broadcast({"type": "volume", "level": level})
 
     def _handle_hotkey_toggle(self):

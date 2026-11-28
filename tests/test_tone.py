@@ -42,3 +42,18 @@ def test_sade_adds_nothing_and_sert_swears():
 def test_options_are_grouped():
     groups = {o["group"] for o in tone.options()}
     assert {"Sert", "Eğlenceli", "Ciddi"} <= groups
+
+
+def test_game_detector_loop_waits_when_no_game(monkeypatch):
+    """Oyun kapalıyken algılama döngüsü beklemeyi atlayıp CPU yakmamalı (eski hata: %100 CPU)."""
+    import time
+    import game_detector as gd
+    calls = []
+    monkeypatch.setattr(gd, "snapshot", lambda: calls.append(1) or {"running": None})
+    import config
+    monkeypatch.setattr(config, "load_config", lambda: {"auto_switch_game": True})
+    gd._thread = None
+    gd.start_auto_switch(lambda gid: None)
+    time.sleep(1.0)
+    gd.stop_auto_switch()
+    assert len(calls) <= 2, f"döngü beklemiyor: 1 sn'de {len(calls)} tarama"

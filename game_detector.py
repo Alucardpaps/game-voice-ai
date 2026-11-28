@@ -359,9 +359,9 @@ def start_auto_switch(on_switch=None):
                 if cfg.get("auto_switch_game", True):
                     snap = snapshot()
                     running = snap.get("running")
-                    if running in (None, "discord", "generic"):
-                        continue
-                    if running and running != last and running != cfg.get("active_game"):
+                    # Not: burada "continue" kullanılmaz — aşağıdaki 6 sn beklemeyi atlayıp döngüyü
+                    # durmadan çalıştırıyordu (oyun kapalıyken bir çekirdek %100 meşgul oluyordu).
+                    if running not in (None, "discord", "generic") and running != last and running != cfg.get("active_game"):
                         last = running
                         if on_switch:
                             on_switch(running)
