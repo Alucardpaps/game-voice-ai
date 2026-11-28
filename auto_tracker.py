@@ -1245,6 +1245,8 @@ class AutoGameTracker:
                 return
 
             print(f"[Canlı Takip] Duyulan Söz: '{text}'")
+            if hasattr(self.bot, "run_voice_command") and await self.bot.run_voice_command(text) is not None:
+                return  # "bot ..." komutu: AI'ye gitmez, takıma söylenmez
             self.bot.last_heard_text = text
             config = load_config()
             lang = config.get("ai_language", "tr").lower()

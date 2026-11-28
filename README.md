@@ -100,6 +100,28 @@ CS2 info bölümünden açılır. Ritmik ayak sesinden yalnızca kaba yön yazar
 
 ---
 
+## Sesli komutlar
+
+Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot"** ile başlayan bir cümle: AI'ye gitmez, takıma söylenmez, yalnızca panelde onay görünür.
+
+| Komut | İş |
+| --- | --- |
+| bot sus / bot konuş | 2 dk gereksiz yorum yok / tekrar konuş |
+| bot info kapat / aç | Otomatik radar infosu |
+| bot yazı kapat / aç | Oyuna yazma |
+| bot tarzı sert / argo / esprili / ciddi / koç / robot | Cevap tarzı |
+| bot dili türkçe / ingilizce / rusça | Dil |
+| bot özet | Maç özetini panele getir |
+| bot kalibrasyon başlat / durdur | Kalibrasyon kaydı |
+
+## Maç özeti
+
+Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. API: `/api/match/summary`.
+
+## Kalibrasyon kaydı
+
+CS2 info bölümündeki **🧪 Kalibrasyon kaydı** açıkken maç boyunca ölçümler `calibration/kalibrasyon-*.jsonl` dosyasına yazılır: radarın gördüğü noktalar, ölü/izleyiciyken GSI'ın verdiği gerçek düşman konumları (oyuncu adı olmadan), takım sesi parçaları, sohbet türleri ve botun her çıktısı. Ses kaydı tutulmaz. Özet: `/api/calibration`. Eşikler bu gerçek veriye göre ayarlanır.
+
 ## Oyunun mikrofonuna bağlama
 
 Ses hoparlöre değil sanal mikrofona gitmeli; Voicemod / VB-Cable / VoiceMeeter varsa otomatik seçilir.

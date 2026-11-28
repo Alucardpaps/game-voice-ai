@@ -95,6 +95,11 @@ function onMessage(m) {
         case "voice_playback_state": setChecked("toggle-voice-playback", m.enabled); break;
         case "language_changed": $("lang-select").value = m.language; break;
         case "typed_chat": toast(`💬 Oyuna yazıldı: ${m.text}`); break;
+        case "command":
+            toast(`🎙️ ${m.text}`);
+            if (m.action === "style") loadConfig().then(loadTones);
+            if (m.action === "text") setChecked("toggle-text-output", m.value);
+            break;
         case "info_skipped": if (m.reason) toast(`ℹ️ ${m.reason}`); break;
         case "gsi_update": setTelemetry(m.telemetry); break;
         case "radar_enemy_spotted": setRadar(m.loc, m.visible); break;
@@ -180,7 +185,7 @@ function renderItem(item) {
         const idx = item.source === "text" ? pending.indexOf(user) : -1;
         if (idx >= 0) pending.splice(idx, 1); // zaten ekranda
         else if (user) {
-            const tags = { team: "🎮 oyun", discord: "🎧 Discord", allchat: "💬 rakip/all", teamchat: "💬 takım" };
+            const tags = { team: "🎮 oyun", discord: "🎧 Discord", allchat: "💬 rakip/all", teamchat: "💬 takım", command: "🎙️ komut" };
             const who = item.sender ? `${item.sender} · ` : "";
             const meta = item.source === "text" ? time : `${who}${tags[item.source] || "🎤 duyulan"} · ${time}`;
             frag.appendChild(bubble(item.source === "text" ? "me" : "heard", user, meta));

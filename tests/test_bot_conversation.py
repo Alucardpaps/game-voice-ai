@@ -32,6 +32,7 @@ class ConversationDeliveryTests(unittest.IsolatedAsyncioTestCase):
             brain=SimpleNamespace(generate_response=AsyncMock(return_value=reply)),
             _job_lock=None, last_heard_text="", append_history=Mock(),
             deliver_mode=Mock(return_value=(True, False)), type_in_game_chat=Mock(),
+            run_voice_command=AsyncMock(return_value=None),  # komut değil -> normal akış
         )
 
     async def test_deliberate_silence_returns_idle_without_sending(self):

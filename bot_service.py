@@ -611,6 +611,8 @@ class BotService:
                 if not user_text:
                     return
 
+                if await self.run_voice_command(user_text) is not None:
+                    return
                 self.last_heard_text = user_text
                 self.audio.set_state("thinking")
                 import tone as tone_mod
@@ -638,6 +640,46 @@ class BotService:
                 if not self.audio.is_speaking:
                     self.audio.set_state("idle")
 
+    async def run_voice_command(self, text: str) -> Optional[str]:
+        """Kullanıcının "bot ..." komutunu uygular; komut değilse None. Onay takıma söylenmez."""
+        import voice_commands
+        cmd = voice_commands.parse(text)
+        if not cmd:
+            return None
+        action, value = cmd
+        cfg = load_config()
+        lang = (cfg.get("ai_language") or "tr").lower()
+        if action == "quiet":
+            self.tracker._quiet_until = (time.time() + 120.0) if value else 0.0
+        elif action == "info":
+            save_config({"radar_auto_callouts": bool(value)})
+        elif action == "text":
+            await self.toggle_text_output(enabled=bool(value))
+        elif action == "calibration":
+            save_config({"calibration_record": bool(value)})
+        elif action == "lang":
+            save_config({"ai_language": value})
+            self.brain.clear_history()
+            self._broadcast({"type": "language_changed", "language": value})
+            lang = value
+        elif action == "style":
+            save_config({"selected_persona": value})
+        elif action == "summary":
+            from cs2_context import map_display
+            t = self.tracker
+            data = t.last_match_summary or t.match_report.build(lang, t.score_us, t.score_them,
+                                                                 map_display(t.last_gsi_state.get("map", "")))
+            self.append_history({"user": "", "source": "summary", "bot": data["text"], "summary": data,
+                                 "time": time.strftime("%H:%M:%S")})
+            self.audio.set_state("idle")
+            return data["text"]
+        reply = voice_commands.confirm_text(action, value, lang)
+        print(f"[Komut] '{text}' -> {action}={value}")
+        self.append_history({"user": text, "source": "command", "bot": reply, "time": time.strftime("%H:%M:%S")})
+        self._broadcast({"type": "command", "text": reply, "action": action, "value": value})
+        self.audio.set_state("idle")
+        return reply
+
     async def chat(self, text: str, mode: str = "ai", to_game: bool = False) -> Dict[str, Any]:
         """Uygulamadaki mesaj kutusu.
 
@@ -652,6 +694,9 @@ class BotService:
         if mode == "say":
             asyncio.create_task(self.speak_phrase(text, label="[Sen]", also_type=to_game))
             return {"reply": text}
+        done = await self.run_voice_command(text)
+        if done is not None:
+            return {"reply": done, "command": True}
 
         self.last_heard_text = text
         self.audio.set_state("thinking")
