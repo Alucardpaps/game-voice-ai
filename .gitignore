@@ -27,4 +27,6 @@ config.*.json
 
 # Kullanıcı verisi (maç geçmişi, kalibrasyon kayıtları)
 match_history.json
+people.json
+people.tmp
 calibration/

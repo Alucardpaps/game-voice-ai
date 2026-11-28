@@ -212,6 +212,34 @@ async def api_match_history():
     return {**match_history.stats(), "text": match_history.text(lang)}
 
 
+class PersonModel(BaseModel):
+    name: str = ""
+    friend: Optional[bool] = None   # True ekip arkadaşı, False değil, None otomatik
+
+
+@app.get("/api/people")
+async def api_people():
+    """Tanıdık oyuncular (ekip arkadaşları önce): kaç maç, haritalar, son konuşma."""
+    from people_memory import people
+    return {"people": people.summary(40), "friends": people.friends()}
+
+
+@app.post("/api/people/friend")
+async def api_people_friend(body: PersonModel):
+    from people_memory import people
+    if not body.name.strip():
+        raise HTTPException(status_code=400, detail="İsim boş")
+    people.set_friend(body.name, body.friend)
+    return {"ok": True, "friend": people.is_friend(body.name)}
+
+
+@app.post("/api/people/forget")
+async def api_people_forget(body: PersonModel):
+    """İsim verilirse o kişiyi, boşsa herkesi unutur."""
+    from people_memory import people
+    return {"ok": True, "removed": people.forget(body.name.strip() or None)}
+
+
 @app.get("/api/presets")
 async def api_presets():
     import presets

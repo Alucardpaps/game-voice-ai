@@ -131,6 +131,14 @@ Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot
 - **Hazır sesler** bölümünden en fazla 20 kendi cümleni ekleyip tek tıkla söyletebilirsin.
 - Takım sohbetinde ya da sesinde 2 dakikada 3+ sinirli mesaj gelirse bot (5 dakikada en fazla bir kez) sakinleştirici kısa bir cümle yazar/söyler; "bot sus" dendiyse susar.
 
+## Tanıdıklar ve ekip arkadaşları
+
+Oyunda yazışılan herkes ayar klasöründeki `people.json` dosyasına kaydedilir: kaç maçta görüldüğü, hangi haritalar, son konuşmalar. AI cevap verirken o kişiyle önceki maçlarda ne konuşulduğunu ve bu maçtaki yazılı/sesli konuşma akışını bağlam olarak alır.
+
+- Önceki bir maçtan tanınan oyuncu bu maçta ilk kez yazınca bir kez selam verilir ("Selam kanka, yine beraberiz!" / rakipse "yine mi sen?").
+- **Ekip arkadaşları (⭐):** panelde *👥 Ekip & tanıdıklar* kartından adı yazıp ekleyebilir ya da listedeki yıldıza basıp seçebilirsin. Aynı takımda 3 farklı maçta görülen oyuncu otomatik ⭐ olur (oyun verisi ve takım sohbetinden). Ekip arkadaşına her maç "selam kanka" denir, laf sokulmaz, samimi konuşulur. Elle seçim otomatiği ezer.
+- Kişiyi ya da herkesi panelden unutturabilirsin. Veriler yalnızca bu bilgisayarda kalır.
+
 ## Maç özeti
 
 Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. Her biten maç kaydedilir: **📈 Geçmiş** son maçları, ortalama K/D, ADR, kazanma oranını ve son 5 maçın önceki 5'e göre değişimini gösterir. API: `/api/match/summary`, `/api/match/history`.

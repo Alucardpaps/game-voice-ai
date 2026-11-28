@@ -9,6 +9,7 @@ from conversation_analysis import decide_reply
 import tone as tone_mod
 from calibration import recorder as calib
 from match_summary import MatchReport
+from people_memory import people
 from typing import Optional, Dict, Any, List, Set
 import numpy as np
 import sounddevice as sd
@@ -620,6 +621,7 @@ class AutoGameTracker:
             return
         self._team_voice_last_reply = now
         self.bot.last_heard_text = text
+        people.match_convo.append(("discord" if src == "discord" else "takım (ses)", text[:200]))
         self.bot.audio.set_state("thinking")
         try:
             reply = strip_name_prefix(await self._voice_reply(text, lang, channel="discord" if src == "discord" else "team") or "")
@@ -627,6 +629,8 @@ class AutoGameTracker:
             print(f"[!] Takım sesine cevap üretilemedi: {e}")
             reply = ""
         status["last_reply"] = reply
+        if reply:
+            people.match_convo.append(("ben", reply[:200]))
         print(f"[Ses: {src}] '{text}' -> '{reply}'")
         from conversation_analysis import analyze_message
         calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
@@ -1148,8 +1152,14 @@ class AutoGameTracker:
         self.match_report.note_chat(replied=pre["mode"] != "none")
         if not is_enemy_or_all and pre["intent"] == "frustration":
             self._note_team_mood()
+        is_enemy_known = self._sender_is_enemy(clean_sender)
+        people.note_message(clean_sender, msg, "all" if is_enemy_or_all else "team", is_enemy=is_enemy_known)
+        side = "enemy" if is_enemy_known else "team"
         if pre["mode"] == "none":
             print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
+            greet = people.greeting(clean_sender, lang, side)
+            if greet and self.loop:  # cevaplık mesaj değil ama eski tanıdık: yalnızca selam ver
+                asyncio.run_coroutine_threadsafe(self._send_chat_reply(clean_sender, greet, is_enemy_or_all), self.loop)
             return
 
         # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı)
@@ -1165,9 +1175,18 @@ class AutoGameTracker:
 
         print(f"[Oyun İçi Chat Algılandı {'(All Chat)' if is_enemy_or_all else '(Takım)'}] {clean_sender}: {msg}")
         if self.loop:
-            asyncio.run_coroutine_threadsafe(self._process_chat_message(clean_sender, msg, is_enemy_or_all=is_enemy_or_all), self.loop)
+            greet = people.greeting(clean_sender, lang, side)
+            asyncio.run_coroutine_threadsafe(
+                self._process_chat_message(clean_sender, msg, is_enemy_or_all=is_enemy_or_all, greet=greet), self.loop)
 
-    async def _process_chat_message(self, sender: str, msg: str, is_enemy_or_all: bool = False):
+    def _sender_is_enemy(self, sender: str) -> Optional[bool]:
+        """Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır (all chat'e takım arkadaşı da yazabilir)."""
+        for p in self.last_allplayers.values():
+            if (p.get("name") or "").strip().lower() == sender.strip().lower() and p.get("team"):
+                return bool(self.my_team) and p.get("team") != self.my_team
+        return None
+
+    async def _process_chat_message(self, sender: str, msg: str, is_enemy_or_all: bool = False, greet: str = ""):
         # Mikrofon konuşması işleniyorsa bekle (eskiden yazılı mesaj sessizce atılıyordu)
         for _ in range(30):
             if not self._busy:
@@ -1179,11 +1198,7 @@ class AutoGameTracker:
         from conversation_analysis import decide_reply
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Oyuncu").strip()
         # Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır: all chat'e takım arkadaşı da yazabilir.
-        sender_is_enemy: Optional[bool] = None
-        for p in self.last_allplayers.values():
-            if (p.get("name") or "").strip().lower() == sender.strip().lower() and p.get("team"):
-                sender_is_enemy = bool(self.my_team) and p.get("team") != self.my_team
-                break
+        sender_is_enemy = self._sender_is_enemy(sender)
         decision = decide_reply(
             msg, channel="all" if is_enemy_or_all else "team", lang=lang,
             my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
@@ -1192,6 +1207,8 @@ class AutoGameTracker:
         )
         print(f"[Sohbet] {sender}: {msg} -> tür={decision['intent']} cevap={decision['mode']}")
         if decision["mode"] == "none":
+            if greet:
+                await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return
         quick_reply = decision["reply"] if decision["mode"] == "template" else ""
         if quick_reply:
@@ -1202,15 +1219,25 @@ class AutoGameTracker:
         if quick_reply:
             reply = quick_reply
         elif not self.rivals.allow_reply(sender):
+            if greet:
+                await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return  # aynı kişiyle dakikada 4'ten fazla atışma yok (bot-bot döngüsü önlenir)
         else:
             ctx = self._ctx_for(sender, lang)
-            history = self.rivals.lines(sender)
+            history = self.rivals.lines(sender) or people.history_pairs(sender)  # bu maç yoksa eski maçlar
+            memory = people.context(sender, lang)  # tanıdık mı, eski konuşmalar, bu maçın akışı
+            if greet:
+                memory += {"en": "\nYou already greet them separately; don't greet again.",
+                           "ru": "\nПриветствие уже отправлено, не здоровайся снова."}.get(lang, "\nSelamı ayrıca verdin, tekrar selam verme.")
             spice = tone_mod.spice_for(config)
+            if people.is_friend(sender):
+                flame = False  # ekip arkadaşına laf sokma, samimi cevap
             if not sender_is_enemy and spice == "spicy":
                 spice = "normal"  # rakip doğrulanmadı / takım arkadaşı: bir kademe yumuşak
             if flame:
                 system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, bool(sender_is_enemy), spice)
+                if memory:
+                    user = f"{user}\n{memory}"
                 try:
                     raw_reply = await asyncio.wait_for(
                         self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
@@ -1226,6 +1253,8 @@ class AutoGameTracker:
                 else:
                     prompt = (f"Oyuncu '{sender}' CS2 genel sohbetine şunu yazdı: '{msg}'. Genel sohbete 3-10 kelimelik esprili ve "
                               "konuya uygun bir cevap yaz. Konum, para ya da yapmadığın bir eylem uydurma.")
+                if memory:
+                    prompt = f"{prompt}\n{memory}"
                 try:
                     raw_reply = await asyncio.wait_for(
                         self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("banter", config)), timeout=7.0)
@@ -1241,6 +1270,8 @@ class AutoGameTracker:
                 else:
                     prompt = (f"Takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. Gerçek bir takım arkadaşı gibi "
                               "3-8 kelimeyle cevap ver. Konum, para ya da yapmadığın bir eylem uydurma.")
+                if memory:
+                    prompt = f"{prompt}\n{memory}"
                 try:
                     raw_reply = await asyncio.wait_for(
                         self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", config)), timeout=7.0)
@@ -1254,7 +1285,14 @@ class AutoGameTracker:
                 self.rivals.add_line(sender, "me", reply)
 
         reply = strip_name_prefix(reply)
+        if greet:
+            reply = f"{greet} {reply}".strip() if reply and greet.lower() not in reply.lower() else (reply or greet)
+        await self._send_chat_reply(sender, reply, is_enemy_or_all)
+
+    async def _send_chat_reply(self, sender: str, reply: str, is_enemy_or_all: bool) -> None:
+        """Yazılı mesaja yazılı cevap: panele ekler, açıksa oyun sohbetine yazar, kalıcı hafızaya kaydeder."""
         if reply:
+            people.note_reply(sender, reply)
             if is_enemy_or_all:
                 # KARŞI TAKIM / ALL CHAT: Sadece yazılı mesajla All Chat'e gönder (say), ASLA seslendirme yapma / mikrofona basma!
                 item = {"user": "", "sender": sender, "source": "allchat", "bot": reply,
@@ -1353,9 +1391,11 @@ class AutoGameTracker:
         cfg = load_config()
         if decision["mode"] == "template":
             return tone_mod.stylize(decision["reply"], "chat", lang, tone_mod.tone_for("chat", cfg), rate=1.0)
+        flow = people.context("", lang)  # bu maçın konuşma akışı (yazılı + sesli)
+        prompt = f"{text}\n({flow})" if flow else text
         try:
             return await asyncio.wait_for(
-                self.bot.brain.generate_response(text, persona=tone_mod.persona_for("chat", cfg)), timeout=7.0) or ""
+                self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", cfg)), timeout=7.0) or ""
         except asyncio.TimeoutError:
             return ""
 
@@ -1633,6 +1673,7 @@ class AutoGameTracker:
             self.rivals.reset()  # yeni maç: eski dalaşma hafızası silinir
             self._match_rounds = self._match_dmg = self._round_dmg = 0
             self.match_report.start(map_name)
+            people.start_match(map_name)
             self._kill_streak_rounds = 0
             self._form_summary_round = 0
         if map_name and map_name not in getattr(self, "_greet_done", set()) and mprof.get("greet", True):
@@ -2068,6 +2109,9 @@ class AutoGameTracker:
             self._last_mate_hs = getattr(self, "_last_mate_hs", {})
             self._last_mate_hs[spectated_steamid] = (player_obj.get("state", {}) or {}).get("round_killhs", 0) or 0
         self.last_allplayers = {sid: dict(p) for sid, p in allplayers.items()}
+        if self.my_team and allplayers and people.match_id:  # aynı takımdakiler -> ekip arkadaşı adayı
+            people.note_teammates([p.get("name", "") for sid, p in allplayers.items()
+                                   if p.get("team") == self.my_team and sid != my_steamid])
         self.last_gsi_state.update(snapshot)
         if my_info or (is_local_player and not p_obj_spectarget):
             self.match_report.note_stats(my_info.get("match_stats") if my_info else player_obj.get("match_stats", {}))

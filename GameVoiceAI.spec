@@ -76,6 +76,7 @@ a = Analysis(
         'tone',
         'calibration',
         'match_summary',
+        'people_memory',
         'voice_commands',
         'match_history',
         'presets',

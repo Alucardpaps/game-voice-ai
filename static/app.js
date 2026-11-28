@@ -298,6 +298,20 @@ function bindUi() {
         } catch (err) { toast("Eklenemedi (en fazla 20 cümle)"); }
     });
 
+    $("people-card").addEventListener("toggle", (e) => { if (e.target.open) loadPeople(); });
+    $("friend-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const inp = $("friend-input");
+        const name = inp.value.trim();
+        if (!name) return;
+        try {
+            await post("/api/people/friend", { name, friend: true });
+            inp.value = "";
+            toast(`⭐ ${name} ekibe eklendi`);
+            loadPeople();
+        } catch (err) { toast("Eklenemedi"); }
+    });
+
     $("btn-clear-chat").addEventListener("click", async () => {
         await post("/api/clear_history").catch(() => {});
         clearChat();
@@ -611,6 +625,40 @@ async function loadPresets() {
         b.addEventListener("click", () => post("/api/presets/apply", { id: p.id }).catch(() => toast("Profil uygulanamadı")));
         row.appendChild(b);
     });
+}
+
+async function loadPeople() {
+    try { renderPeople((await api("/api/people")).people); } catch (e) {}
+}
+
+function renderPeople(list) {
+    const box = $("people-list");
+    box.innerHTML = "";
+    const friends = (list || []).filter((p) => p.friend).length;
+    $("people-count").textContent = list && list.length ? `${friends} ekip · ${list.length} kişi` : "";
+    (list || []).forEach((p) => {
+        const row = el("div", "phrase");
+        const star = el("button", "del", p.friend ? "⭐" : "☆");
+        star.type = "button";
+        star.title = p.friend ? (p.friend_set === true ? "Ekipten çıkar" : "Otomatik bulundu — ekipten çıkar")
+                              : "Ekip arkadaşım";
+        star.addEventListener("click", async () => {
+            try { await post("/api/people/friend", { name: p.name, friend: !p.friend }); loadPeople(); }
+            catch (e) { toast("Kaydedilemedi"); }
+        });
+        const info = el("div", "say", `${p.name} · ${p.matches} maç${p.team_matches ? ` (${p.team_matches} beraber)` : ""}${p.last ? " — " + p.last : ""}`);
+        info.title = `Son görülme: ${p.last_seen}${p.maps && p.maps.length ? " · " + p.maps.join(", ") : ""}`;
+        const del = el("button", "del", "×");
+        del.type = "button";
+        del.title = "Unut";
+        del.setAttribute("aria-label", `Unut: ${p.name}`);
+        del.addEventListener("click", async () => {
+            try { await post("/api/people/forget", { name: p.name }); loadPeople(); } catch (e) { toast("Silinemedi"); }
+        });
+        row.append(star, info, del);
+        box.appendChild(row);
+    });
+    if (!list || !list.length) box.appendChild(el("div", "muted", "Henüz kimse yok. Oyunda yazışınca burada görünür."));
 }
 
 function renderPhrases(list) {

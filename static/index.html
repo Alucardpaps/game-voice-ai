@@ -156,6 +156,16 @@
                     <button type="submit" class="btn btn-sm">Ekle</button>
                 </form>
             </details>
+
+            <details class="card fold" id="people-card">
+                <summary>👥 Ekip &amp; tanıdıklar <span class="muted" id="people-count"></span></summary>
+                <small class="muted">⭐ = ekip arkadaşın: her maç "selam kanka" der, laf sokmaz. Aynı takımda 3 maç görülen otomatik ⭐ olur; yıldıza basıp elle seç/kaldır.</small>
+                <form id="friend-form" class="phrase-form" autocomplete="off">
+                    <input type="text" id="friend-input" maxlength="40" placeholder="Oyun adını yaz, ekibe ekle">
+                    <button type="submit" class="btn btn-sm">⭐ Ekle</button>
+                </form>
+                <div id="people-list" class="phrase-list"></div>
+            </details>
         </aside>
 
         <!-- SAĞ: sohbet (yazarak veya sesle) -->
@@ -330,6 +340,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=35"></script>
+<script src="/static/app.js?v=36"></script>
 </body>
 </html>
