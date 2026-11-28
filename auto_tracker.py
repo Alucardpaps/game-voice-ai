@@ -1762,6 +1762,11 @@ class AutoGameTracker:
         round_num = round_info.get("round", map_info.get("round", self.last_gsi_state.get("round", 0)))
         last_round_num = self.last_gsi_state.get("round", 0)
         # El bittiğinde (phase -> over) maç istatistiğine ekle (round sayacının ne zaman arttığından bağımsız)
+        if round_phase == "freezetime" and last_phase != "freezetime":
+            self._round_dmg = 0  # yeni el: hasar sayacı sıfır (round numarası geç değişse de)
+        if my_round_dmg is not None and round_phase in ("live", "over"):
+            # el içi hasar yalnızca artar; ölüm/izleme anında kaybolmasın diye en yüksek değer tutulur
+            self._round_dmg = max(self._round_dmg, my_round_dmg)
         if round_phase == "over" and last_phase != "over":
             won_r = (win_team.lower() == my_team.lower()) if (win_team and my_team) else None
             self.match_report.on_round(round_kills, self._round_dmg, won_r, hs=round_killhs, side=my_team)

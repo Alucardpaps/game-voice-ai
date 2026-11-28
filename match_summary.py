@@ -78,7 +78,8 @@ class MatchReport:
         lang = lang if lang in ("tr", "en", "ru") else "tr"
         n = len(self.rounds)
         dmg = sum(r["dmg"] for r in self.rounds)
-        adr = round(dmg / n) if n else None
+        # Hasar verisi hiç gelmediyse (0) ADR "bilinmiyor" sayılır; sahte 0 kaydedilmez
+        adr = round(dmg / n) if n and (dmg or not self.stats.get("kills")) else None
         mvp_rounds = sum(1 for r in self.rounds if r["kills"] >= 2 or r["dmg"] >= 200)
         best = max(self.rounds, key=lambda r: (r["kills"], r["dmg"]), default=None)
         streak = cur = 0
@@ -104,6 +105,9 @@ class MatchReport:
             "map_id": self.map, "mode": self.mode, "side": self.side, "hs": hs,
             "hs_pct": round(100 * hs / k) if k else None, "mvps": self.stats.get("mvps", 0),
             "score": self.stats.get("score", 0), "rounds_won": sum(1 for r in self.rounds if r["won"]),
+            # maça sonradan girildiyse skordaki el sayısı izlenenden fazladır
+            "rounds_total": max(n, (score_us or 0) + (score_them or 0)),
+            "joined_late": bool(score_us is not None and (score_us + (score_them or 0)) > n + 1),
             "teammates": list(self.teammates), "talked_to": list(self.talked_to), "timeline": timeline,
         }
         data["text"] = self._text(data, lang)

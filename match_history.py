@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 KEEP = 200
 _lock = threading.Lock()
 _FIELDS = ("map", "map_id", "mode", "side", "score_us", "score_them", "result", "kills", "assists", "deaths", "kd",
-           "adr", "hs", "hs_pct", "mvps", "score", "rounds", "rounds_won", "mvp_rounds", "longest_streak",
+           "adr", "hs", "hs_pct", "mvps", "score", "rounds", "rounds_total", "joined_late", "rounds_won", "mvp_rounds", "longest_streak",
            "best_round", "moments", "minutes", "chat_in", "chat_replied", "voice_in", "voice_replied",
            "teammates", "friends", "talked_to", "timeline")
 
@@ -78,7 +78,7 @@ def _avg(items: List[Dict[str, Any]]) -> Dict[str, Any]:
         return {"matches": 0}
     k = sum(i.get("kills") or 0 for i in items)
     d = sum(i.get("deaths") or 0 for i in items)
-    adrs = [i["adr"] for i in items if i.get("adr") is not None]
+    adrs = [i["adr"] for i in items if i.get("adr")]  # eski kayıtlardaki sahte 0'lar ortalamayı bozmasın
     hs = [i["hs_pct"] for i in items if i.get("hs_pct") is not None]
     decided = [i for i in items if i.get("result") in ("win", "loss")]
     return {
@@ -144,6 +144,8 @@ def text(lang: str = "tr", limit: int = 8) -> str:
         score = f"{m['score_us']}-{m['score_them']}" if m.get("score_us") is not None else "—"
         tag = res.get(m.get("result") or "", "") if m.get("status", "finished") == "finished" else f"⏸ {L[1]}"
         hs = f" · HS %{m['hs_pct']}" if m.get("hs_pct") is not None else ""
+        if m.get("joined_late"):
+            hs += {"en": " · joined late", "ru": " · зашёл позже"}.get(lang, " · sonradan girdin")
         squad = f" · {L[10]}: {', '.join(m['friends'][:3])}" if m.get("friends") else ""
         lines.append(f"{(m.get('date') or '')[5:]} · {m.get('map') or '?'}{(' ' + m['side']) if m.get('side') else ''} · "
                      f"{score} {tag} · {m.get('kills', 0)}/{m.get('assists', 0) or 0}/{m.get('deaths', 0)} · "
