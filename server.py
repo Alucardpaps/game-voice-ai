@@ -36,6 +36,8 @@ class ConfigModel(BaseModel):
     gemini_api_key: Optional[str] = None
     xai_api_key: Optional[str] = None
     ai_provider: Optional[str] = None
+    local_ai_url: Optional[str] = None
+    local_ai_model: Optional[str] = None
     xai_model: Optional[str] = None
     selected_persona: Optional[str] = None
     custom_persona_prompt: Optional[str] = None
@@ -137,7 +139,8 @@ async def update_config(model: ConfigModel):
 
     saved = save_config(updates)
 
-    if any(k in updates for k in ("gemini_api_key", "xai_api_key", "ai_provider", "selected_persona", "xai_model")):
+    if any(k in updates for k in ("gemini_api_key", "xai_api_key", "ai_provider", "selected_persona", "xai_model",
+                                  "local_ai_url", "local_ai_model")):
         bot_service.brain.reload_client()
     if any(k in updates for k in ("hotkey", "listen_mode", "type_hotkey", "text_toggle_hotkey", "language_toggle_hotkey", "voice_toggle_hotkey", "ai_macro_keys_enabled")):
         bot_service.hotkey.reload()
@@ -162,6 +165,20 @@ async def update_config(model: ConfigModel):
         bot_service._broadcast({"type": "language_changed", "language": new_lang, "voice": saved.get("tts_voice")})
 
     return {"status": "success", "config": _public_config(saved)}
+
+@app.get("/api/local_ai/models")
+async def local_ai_models(url: Optional[str] = None):
+    """Yerel AI sunucusundaki modeller (Ollama / LM Studio — OpenAI uyumlu /models)."""
+    import requests
+    base = (url or load_config().get("local_ai_url") or "http://127.0.0.1:11434/v1").rstrip("/")
+    try:
+        r = await asyncio.to_thread(requests.get, base + "/models", timeout=3)
+        r.raise_for_status()
+        models = sorted(m.get("id", "") for m in r.json().get("data", []) if m.get("id"))
+        return {"ok": True, "url": base, "models": models}
+    except Exception as e:
+        return {"ok": False, "url": base, "models": [],
+                "error": f"Yerel AI sunucusuna ulaşılamadı ({base}). Ollama ya da LM Studio açık mı? ({type(e).__name__})"}
 
 @app.post("/api/ai/test")
 async def ai_test():

@@ -12,6 +12,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "xai_api_key": os.getenv("XAI_API_KEY", ""),
     "ai_provider": "auto",  # auto | xai | gemini | offline
     "xai_model": "grok-4.6",
+    # Yerel AI (Ollama / LM Studio, OpenAI uyumlu): ai_provider "local" ya da auto'da son yedek
+    "local_ai_url": "http://127.0.0.1:11434/v1",
+    "local_ai_model": "",
     "selected_persona": "argo",
     "player_name": "",                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",

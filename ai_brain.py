@@ -505,6 +505,40 @@ def start_dns_warmer(hosts=("generativelanguage.googleapis.com", "api.x.ai", "ww
     threading.Thread(target=_loop, daemon=True, name="dns-warmer").start()
 
 
+_LOCAL_WARM_STARTED = False
+
+
+def start_local_warmer(every: float = 60.0) -> None:
+    """Yerel model seçiliyken Ollama'ya modeli 60 dk bellekte tutmasını söyler (boştayken 5 dk'da
+    bellekten atıyor, sonraki ilk cevap birkaç sn gecikiyordu). Ollama değilse sessizce geçer."""
+    global _LOCAL_WARM_STARTED
+    if _LOCAL_WARM_STARTED:
+        return
+    _LOCAL_WARM_STARTED = True
+    import threading
+    import time as _t
+
+    def _loop():
+        import requests
+        last_model, last_t = "", 0.0
+        while True:
+            try:
+                cfg = load_config()
+                model = (cfg.get("local_ai_model") or "").strip()
+                pref = (cfg.get("ai_provider") or "auto").lower()
+                use_local = model and (pref == "local" or (pref == "auto" and not (cfg.get("xai_api_key") or cfg.get("gemini_api_key"))))
+                if use_local and (model != last_model or _t.time() - last_t > 25 * 60):
+                    root = (cfg.get("local_ai_url") or "http://127.0.0.1:11434/v1").rstrip("/")
+                    root = root[:-3] if root.endswith("/v1") else root
+                    requests.post(root + "/api/generate", json={"model": model, "keep_alive": "60m"}, timeout=60)
+                    last_model, last_t = model, _t.time()
+            except Exception:
+                pass
+            _t.sleep(every)
+
+    threading.Thread(target=_loop, daemon=True, name="local-ai-warmer").start()
+
+
 class AIBrain:
     def __init__(self):
         self.history: List[Dict[str, str]] = []
@@ -521,6 +555,7 @@ class AIBrain:
         self._gemini_model_ok: Optional[str] = None
         self._init_client()
         start_dns_warmer()
+        start_local_warmer()
 
     def _init_client(self):
         config = load_config()
@@ -544,9 +579,12 @@ class AIBrain:
         self.reload_client()
         provider = self.active_provider()
         if provider == "offline":
-            return {"ok": "", "provider": "offline", "error": "Kayıtlı geçerli bir xAI ya da Gemini anahtarı yok."}
+            return {"ok": "", "provider": "offline",
+                    "error": "Kayıtlı geçerli bir xAI/Gemini anahtarı ya da seçili yerel model yok."}
         try:
-            if provider == "xai":
+            if provider == "local":
+                text = await asyncio.to_thread(self._local_complete_sync, "Reply with: ok", "ping", 5, False)
+            elif provider == "xai":
                 text = await asyncio.to_thread(self._xai_complete_sync, "Reply with: ok", "ping", 5, False)
             else:
                 text = await asyncio.to_thread(self._gemini_complete_sync, "Reply with: ok", "ping", 5, False)
@@ -558,12 +596,21 @@ class AIBrain:
         self._xai_model_ok = None
         self._init_client()
 
+    @staticmethod
+    def _local_cfg() -> Dict[str, str]:
+        cfg = load_config()
+        return {"url": (cfg.get("local_ai_url") or "http://127.0.0.1:11434/v1").rstrip("/"),
+                "model": (cfg.get("local_ai_model") or "").strip()}
+
     def active_provider(self) -> str:
-        """auto: xAI (SpaceXAI) > Gemini > çevrimdışı."""
+        """auto: xAI > Gemini > yerel AI (model seçiliyse) > çevrimdışı. "local": yalnızca yerel AI."""
         self._init_client()
         pref = (load_config().get("ai_provider") or "auto").lower()
         if pref == "offline":
             return "offline"
+        local_ok = bool(self._local_cfg()["model"])
+        if pref == "local":
+            return "local" if local_ok else "offline"
         if pref == "xai":
             return "xai" if self.xai_key else ("gemini" if self.client else "offline")
         if pref == "gemini":
@@ -572,7 +619,29 @@ class AIBrain:
             return "xai"
         if self.client:
             return "gemini"
+        if local_ok:
+            return "local"
         return "offline"
+
+    def _local_complete_sync(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
+        """Yerel AI (Ollama / LM Studio — OpenAI uyumlu /v1 arayüzü). İnternet ve anahtar gerekmez."""
+        from openai import OpenAI
+        lc = self._local_cfg()
+        if not lc["model"]:
+            raise RuntimeError("Yerel AI modeli seçilmedi (Ayarlar → Yerel model)")
+        if getattr(self, "_local_client_url", None) != lc["url"]:
+            # İlk istekte model belleğe yüklenir (birkaç sn); sonrası hızlı
+            self._local_client = OpenAI(api_key="local", base_url=lc["url"], timeout=45.0, max_retries=0)
+            self._local_client_url = lc["url"]
+        messages = [{"role": "system", "content": system_prompt}]
+        if use_history:
+            for msg in self.history[-6:]:
+                messages.append({"role": "assistant" if msg["role"] == "model" else "user", "content": msg["parts"][0]})
+        messages.append({"role": "user", "content": user_prompt})
+        resp = self._local_client.chat.completions.create(
+            model=lc["model"], messages=messages, temperature=0.85, max_tokens=max(48, max_tokens),
+        )
+        return (resp.choices[0].message.content or "").strip()
 
     def get_system_instruction(self, persona: Optional[str] = None) -> str:
         config = load_config()
@@ -791,14 +860,17 @@ class AIBrain:
     async def _complete(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
         provider = self.active_provider()
         order = []
-        if provider == "xai":
-            order = ["xai", "gemini"]
+        has_local = bool(self._local_cfg()["model"])
+        if provider == "local":
+            order = ["local"]  # yalnızca yerel seçildiyse internete çıkmaz
+        elif provider == "xai":
+            order = ["xai", "gemini"] + (["local"] if has_local else [])
         elif provider == "gemini":
-            order = ["gemini", "xai"]
+            order = ["gemini", "xai"] + (["local"] if has_local else [])
         elif provider == "offline":
             return ""
         else:
-            order = ["xai", "gemini"]
+            order = ["xai", "gemini"] + (["local"] if has_local else [])
 
         last_error = None
         for name in order:
@@ -811,6 +883,11 @@ class AIBrain:
                 if name == "gemini" and self.client:
                     text = await asyncio.to_thread(
                         self._gemini_complete_sync, system_prompt, user_prompt, max_tokens, use_history
+                    )
+                    return _clean_reply(text)
+                if name == "local":
+                    text = await asyncio.to_thread(
+                        self._local_complete_sync, system_prompt, user_prompt, max_tokens, use_history
                     )
                     return _clean_reply(text)
             except Exception as e:

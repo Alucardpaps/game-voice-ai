@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css?v=4">
+    <link rel="stylesheet" href="/static/app.css?v=5">
 </head>
 <body>
 <div class="app">
@@ -212,8 +212,15 @@
                         <option value="auto">Otomatik (xAI → Gemini → çevrimdışı)</option>
                         <option value="xai">xAI Grok</option>
                         <option value="gemini">Gemini</option>
+                        <option value="local">Yerel AI (Ollama / LM Studio — internetsiz)</option>
                         <option value="offline">Çevrimdışı (hazır cümleler)</option>
                     </select></label>
+                <label class="field"><span>Yerel AI sunucusu</span>
+                    <input type="text" id="setting-local-url" placeholder="http://127.0.0.1:11434/v1" autocomplete="off">
+                    <small>Ollama: …:11434/v1 · LM Studio: …:1234/v1</small></label>
+                <label class="field"><span>Yerel model <button type="button" class="link-btn" id="btn-local-refresh">yenile</button></span>
+                    <select id="setting-local-model"><option value="">— seçilmedi —</option></select>
+                    <small id="local-model-hint">Otomatik modda anahtar yoksa ya da bulut AI çökerse kullanılır.</small></label>
                 <div class="row" style="grid-column: 1 / -1; margin-top: 0"><button id="btn-test-ai" class="btn" type="button">🔌 Bağlantıyı test et</button>
                     <span class="muted" id="ai-test-result">Anahtarı girip Kaydet'e bas, sonra test et.</span></div>
                 <label class="field"><span>Oyundaki adın (isteğe bağlı)</span>
@@ -308,6 +315,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=31"></script>
+<script src="/static/app.js?v=32"></script>
 </body>
 </html>

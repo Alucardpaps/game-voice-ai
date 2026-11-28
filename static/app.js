@@ -136,7 +136,7 @@ function setLevel(level) {
     ring.style.transform = `scale(${0.95 + v * 0.35})`;
 }
 function setProvider(p) {
-    $("header-provider").textContent = { xai: "Grok", gemini: "Gemini", offline: "Çevrimdışı", auto: "Oto" }[p] || p;
+    $("header-provider").textContent = { xai: "Grok", gemini: "Gemini", local: "Yerel", offline: "Çevrimdışı", auto: "Oto" }[p] || p;
 }
 
 // ---------------------------------------------------------------- sohbet
@@ -395,12 +395,14 @@ function bindUi() {
     });
     $("btn-save-settings").addEventListener("click", saveSettings);
     $("btn-test-voice").addEventListener("click", () => post("/api/test_voice").then(() => toast("🔊 Test sesi çalınıyor")).catch(() => toast("Ses testi başarısız")));
+    $("btn-local-refresh").addEventListener("click", () => loadLocalModels($("setting-local-model").value));
+
     $("btn-test-ai").addEventListener("click", async () => {
         const out = $("ai-test-result");
         out.textContent = "Deneniyor…";
         try {
             const r = await post("/api/ai/test");
-            const name = { xai: "xAI Grok", gemini: "Gemini", offline: "Çevrimdışı" }[r.provider] || r.provider;
+            const name = { xai: "xAI Grok", gemini: "Gemini", local: "Yerel AI", offline: "Çevrimdışı" }[r.provider] || r.provider;
             out.textContent = r.ok ? `✅ ${name} çalışıyor` : `❌ ${name}: ${r.error || "bağlanamadı"}`;
             if (r.ok) setProvider(r.provider);
         } catch (e) { out.textContent = "❌ Sunucuya ulaşılamadı"; }
@@ -432,6 +434,8 @@ async function loadConfig() {
     if (cfg.gemini_api_key_masked) $("setting-api-key").placeholder = `Kayıtlı: ${cfg.gemini_api_key_masked}`;
     const set = (id, v) => { if (v !== undefined && v !== null && $(id)) $(id).value = String(v); };
     set("setting-ai-provider", cfg.ai_provider || "auto");
+    set("setting-local-url", cfg.local_ai_url || "http://127.0.0.1:11434/v1");
+    loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
     // Kayıtlı ses kısaltılmış listede yoksa ekle (yoksa Kaydet'te ses ayarı boşalırdı)
@@ -485,6 +489,8 @@ async function saveSettings() {
     const intOrNull = (x) => (x === "" ? null : parseInt(x, 10));
     const updates = {
         ai_provider: v("setting-ai-provider"),
+        local_ai_url: v("setting-local-url").trim(),
+        local_ai_model: v("setting-local-model"),
         custom_persona_prompt: v("setting-custom-prompt").trim(),
         player_name: v("setting-player-name").trim(),
         tts_voice: v("setting-voice"),
@@ -568,6 +574,23 @@ async function loadTones() {
         grid.append(lab, sel);
     });
     summary();
+}
+
+// ---------------------------------------------------------------- yerel AI modelleri
+async function loadLocalModels(selected) {
+    const sel = $("setting-local-model");
+    const hint = $("local-model-hint");
+    const url = ($("setting-local-url").value || "").trim();
+    let d;
+    try { d = await api(`/api/local_ai/models${url ? `?url=${encodeURIComponent(url)}` : ""}`); } catch (e) { return; }
+    sel.innerHTML = "";
+    sel.appendChild(new Option("— seçilmedi —", ""));
+    (d.models || []).forEach((m) => sel.appendChild(new Option(m, m)));
+    if (selected && !(d.models || []).includes(selected)) sel.appendChild(new Option(`${selected} (sunucuda yok)`, selected));
+    sel.value = selected || "";
+    hint.textContent = d.ok
+        ? `${(d.models || []).length} model bulundu. Otomatik modda anahtar yoksa ya da bulut AI çökerse kullanılır.`
+        : d.error;
 }
 
 // ---------------------------------------------------------------- hızlı profiller ve kendi cümlelerin
