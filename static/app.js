@@ -160,6 +160,12 @@ function renderItem(item) {
     const frag = document.createDocumentFragment();
 
     const isEvent = user.startsWith("[");
+    if (item.source === "summary") {
+        const wrap = bubble("summary", item.bot, time);
+        box.appendChild(wrap);
+        box.scrollTop = box.scrollHeight;
+        return;
+    }
     if (user === "[Sen]") {
         // "Aynen söyle": kullanıcının kendi cümlesi
         frag.appendChild(bubble("me", item.bot, `${time} · söylendi`, item.audio_url));
@@ -251,6 +257,13 @@ function bindUi() {
                 toast("🎤 Dinliyorum… bitince tekrar bas");
             }
         } catch (e) { toast("Mikrofon başlatılamadı"); }
+    });
+
+    $("btn-match-summary").addEventListener("click", async () => {
+        try {
+            const r = await api("/api/match/summary");
+            renderItem({ source: "summary", bot: (r.final ? "" : "⏳ ") + r.text, time: "" });
+        } catch (e) { toast("Özet alınamadı"); }
     });
 
     $("btn-clear-chat").addEventListener("click", async () => {

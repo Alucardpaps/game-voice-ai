@@ -169,6 +169,8 @@ textarea { resize: vertical; }
 .msg.event { align-self: center; max-width: 92%; align-items: center; }
 .msg.event .bubble { background: transparent; border: 1px solid var(--line); color: var(--ink-2); font-size: 12.5px; padding: 5px 11px; border-radius: 999px; }
 .msg.event .tag { font: 700 10.5px 'Rajdhani', sans-serif; letter-spacing: .6px; color: var(--accent); margin-right: 6px; text-transform: uppercase; }
+.msg.summary { align-self: stretch; max-width: 100%; }
+.msg.summary .bubble { white-space: pre-line; background: var(--panel-2); border: 1px solid rgba(34,211,238,.35); border-left: 3px solid var(--accent); font-size: 13.5px; line-height: 1.6; }
 .play { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 12px; padding: 0 2px; }
 .play:hover { color: var(--accent); }
 .typing .bubble { display: inline-flex; gap: 4px; }

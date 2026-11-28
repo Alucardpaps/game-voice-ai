@@ -8,6 +8,7 @@ import urllib.parse
 from conversation_analysis import decide_reply
 import tone as tone_mod
 from calibration import recorder as calib
+from match_summary import MatchReport
 from typing import Optional, Dict, Any, List, Set
 import numpy as np
 import sounddevice as sd
@@ -164,6 +165,9 @@ class AutoGameTracker:
         self._kill_streak_rounds: int = 0    # üst üste kill alınan el
         self._form_summary_round: int = 0
         self._form_round_done: Any = None
+        self.match_report = MatchReport()
+        self.last_match_summary: Optional[Dict[str, Any]] = None
+        self._last_map_phase: str = ""
         self._last_hp_alert_time: float = 0.0
         self._last_man_advantage_time: float = 0.0
         self._last_advantage_announced: bool = False
@@ -624,6 +628,7 @@ class AutoGameTracker:
         from conversation_analysis import analyze_message
         calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
                   intent=analyze_message(text)["intent"], replied=bool(reply))
+        self.match_report.note_voice(replied=bool(reply))
         self.bot.append_history({
             "user": text, "source": source_tag, "bot": reply, "incoming_text": text, "time": time.strftime("%H:%M:%S"),
             "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
@@ -1103,6 +1108,7 @@ class AutoGameTracker:
         if pre["intent"] == "quiet_request" and not is_enemy_or_all:
             self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
         calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
+        self.match_report.note_chat(replied=pre["mode"] != "none")
         if pre["mode"] == "none":
             print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
             return
@@ -1576,6 +1582,7 @@ class AutoGameTracker:
             self._greeted_maps.add(map_name)
             self.rivals.reset()  # yeni maç: eski dalaşma hafızası silinir
             self._match_rounds = self._match_dmg = self._round_dmg = 0
+            self.match_report.start(map_name)
             self._kill_streak_rounds = 0
             self._form_summary_round = 0
         if map_name and map_name not in getattr(self, "_greet_done", set()) and mprof.get("greet", True):
@@ -1664,6 +1671,8 @@ class AutoGameTracker:
         last_round_num = self.last_gsi_state.get("round", 0)
         # El bittiğinde (phase -> over) maç istatistiğine ekle (round sayacının ne zaman arttığından bağımsız)
         if round_phase == "over" and last_phase != "over":
+            won_r = (win_team.lower() == my_team.lower()) if (win_team and my_team) else None
+            self.match_report.on_round(round_kills, self._round_dmg, won_r)
             self._match_rounds += 1
             self._match_dmg += self._round_dmg
             self._kill_streak_rounds = self._kill_streak_rounds + 1 if round_kills > 0 else 0
@@ -1717,6 +1726,7 @@ class AutoGameTracker:
                 "entry": first_kill_of_round and prev_enemies_alive >= 5,
             }
             kind = kill_praise_kind(facts)
+            self.match_report.add_moment(kind)
             # Çoklu kill her zaman; diğer övgüler el başına en fazla 2 ve konuşmalar arası boşluk varsa
             if kind and (kind == "multi" or (self._round_praise < 2 and now - self.last_comment_time > 2.5)):
                 event_text = self.praise.line(
@@ -2009,6 +2019,14 @@ class AutoGameTracker:
             self._last_mate_hs[spectated_steamid] = (player_obj.get("state", {}) or {}).get("round_killhs", 0) or 0
         self.last_allplayers = {sid: dict(p) for sid, p in allplayers.items()}
         self.last_gsi_state.update(snapshot)
+        if my_info or (is_local_player and not p_obj_spectarget):
+            self.match_report.note_stats(my_info.get("match_stats") if my_info else player_obj.get("match_stats", {}))
+        map_phase = (map_info.get("phase") or "").lower()
+        if map_phase == "gameover" and self._last_map_phase != "gameover" and not self.match_report.done:
+            self.match_report.done = True
+            asyncio.create_task(self._publish_match_summary(lang, map_name))
+        if map_phase:
+            self._last_map_phase = map_phase
 
         self.bot._broadcast({
             "type": "gsi_update",
@@ -2045,6 +2063,21 @@ class AutoGameTracker:
             # Takım sohbetine yalnızca işe yarayan info yazılır; espri/tepki olayları sadece sesli
             type_chat = noise_level == "all" or action_type in self.CHAT_EVENTS or action_type.startswith("ROUND_START")
             asyncio.create_task(self._emit(event_text, action_type, type_chat=type_chat, speak=True))
+
+    async def _publish_match_summary(self, lang: str, map_name: str) -> None:
+        """Maç bitince panele özet kartı ve kısa sesli özet (övgü tonunda)."""
+        try:
+            data = self.match_report.build(lang, self.score_us, self.score_them, cs2_context.map_display(map_name))
+        except Exception as e:
+            print(f"[!] Maç özeti oluşturulamadı: {e}")
+            return
+        self.last_match_summary = data
+        print("[*] " + data["text"].replace("\n", " | "))
+        self.bot.append_history({"user": "", "source": "summary", "bot": data["text"], "summary": data,
+                                 "time": time.strftime("%H:%M:%S")})
+        self.bot._broadcast({"type": "match_summary", "data": data})
+        if self.bot.voice_enabled and data["rounds"]:
+            await self._emit(data["spoken"], "FORM", type_chat=False, speak=True)
 
     def _man_adv_due(self, us: int, them: int) -> bool:
         """Duyurulmamış bir sayı üstünlüğü/dezavantajı var mı?"""

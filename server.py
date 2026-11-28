@@ -174,6 +174,16 @@ async def api_calibration():
     from calibration import recorder, summarize
     return {"status": recorder.status(), "summary": summarize()}
 
+@app.get("/api/match/summary")
+async def api_match_summary():
+    """Son biten maçın özeti; maç sürüyorsa şu ana kadarki durum."""
+    t = bot_service.tracker
+    if t.last_match_summary:
+        return {"final": True, **t.last_match_summary}
+    lang = (load_config().get("ai_language") or "tr").lower()
+    from cs2_context import map_display
+    return {"final": False, **t.match_report.build(lang, t.score_us, t.score_them, map_display(t.last_gsi_state.get("map", "")))}
+
 @app.get("/api/tones")
 async def api_tones():
     """Ton seçenekleri (başlıklara göre) ve alanların şu anki tonu."""
