@@ -144,7 +144,7 @@ class AutoGameTracker:
 
         # Sabit Oyuncu & Takım Kimliği (İzleyici ve ölüm durumlarında karışıklığı önler)
         self.my_steamid: str = ""
-        self.my_name: str = "Alucard"
+        self.my_name: str = ""  # gerçek ad GSI ya da ayarlardan gelir; yer tutucu ad "ben" sayılmaz
         self.my_team: str = ""
         self._last_flashed: int = 0
         self._last_burning: int = 0
@@ -1043,12 +1043,12 @@ class AutoGameTracker:
             return
 
         # 4. Kendi adımızdan veya botun kendi yazdığı mesajlardan gelen satırları kesinlikle atla
-        my_name = (self.my_name or self.last_gsi_state.get("player_name") or "Alucard").strip()
+        my_name = (self.my_name or self.last_gsi_state.get("player_name") or "Oyuncu").strip()
         my_name_lower = re.sub(r'[\u2000-\u206f\ufeff]', '', my_name).lower().strip()
         sender_lower = clean_sender.lower().strip()
 
-        known_self = getattr(self, "_known_my_names", {"alucard"})
-        if my_name_lower:
+        known_self = getattr(self, "_known_my_names", set()) | self._configured_names()
+        if my_name_lower and my_name_lower != "oyuncu":  # yer tutucu ad başkasıyla eşleşmesin
             known_self.add(my_name_lower)
         self._known_my_names = known_self
 
@@ -1119,7 +1119,7 @@ class AutoGameTracker:
         lang = config.get("ai_language", "tr").lower()
         
         from conversation_analysis import decide_reply
-        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
+        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Oyuncu").strip()
         # Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır: all chat'e takım arkadaşı da yazabilir.
         sender_is_enemy: Optional[bool] = None
         for p in self.last_allplayers.values():
@@ -1128,7 +1128,7 @@ class AutoGameTracker:
                 break
         decision = decide_reply(
             msg, channel="all" if is_enemy_or_all else "team", lang=lang,
-            my_names=list(getattr(self, "_known_my_names", set())) + [my_name],
+            my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
             sender_is_enemy=sender_is_enemy, banter_enabled=bool(config.get("enemy_banter_enabled", True)),
             known={"enemy_loc": self.get_enemy_callout(lang=lang)},
         )
@@ -1269,10 +1269,10 @@ class AutoGameTracker:
     async def _voice_reply(self, text: str, lang: str, channel: str = "team") -> str:
         """Duyulan konuşmaya türüne göre cevap: sus/taktik -> sessiz, övgü/teselli/istek -> hazır,
         soru/hitap -> AI. Hiçbir cevap konum/para uydurmaz."""
-        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Alucard").strip()
+        my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Oyuncu").strip()
         decision = decide_reply(
             text, channel=channel, lang=lang,
-            my_names=list(getattr(self, "_known_my_names", set())) + [my_name],
+            my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
             known={"enemy_loc": self.get_enemy_callout(lang=lang)},
         )
         print(f"[Ses] '{text}' -> tür={decision['intent']} cevap={decision['mode']}")
@@ -1331,7 +1331,7 @@ class AutoGameTracker:
                 self.my_steamid = player_steamid
             if p_obj_name and p_obj_name.lower() not in ("ben", "player", ""):
                 self.my_name = p_obj_name
-                known_self = getattr(self, "_known_my_names", {"alucard"})
+                known_self = getattr(self, "_known_my_names", set()) | self._configured_names()
                 known_self.add(p_obj_name.lower().strip())
                 self._known_my_names = known_self
             if p_obj_team:
@@ -1345,10 +1345,11 @@ class AutoGameTracker:
                 self.my_name = my_info.get("name")
             if my_info.get("team"):
                 self.my_team = my_info.get("team")
-        elif not self.my_steamid:
-            # Fallback: allplayers içinde 'alucard' ara
+        elif not self.my_steamid and (load_config().get("player_name") or "").strip():
+            # Yedek: steamid yoksa ayarlardaki oyuncu adıyla ara
+            wanted = load_config().get("player_name", "").strip().lower()
             for sid, p in allplayers.items():
-                if "alucard" in p.get("name", "").lower():
+                if wanted and wanted in p.get("name", "").lower():
                     self.my_steamid = str(sid).strip()
                     self.my_name = p.get("name")
                     self.my_team = p.get("team", "")
@@ -1395,7 +1396,7 @@ class AutoGameTracker:
             round_killhs = self._last_round_killhs
             player_pos = self.my_last_position or self.last_gsi_state.get("position", "")
 
-        my_name = self.my_name or "Alucard"
+        my_name = self.my_name or "Oyuncu"
         my_team = self.my_team or player_obj.get("team", "")
 
         # Mermi/hasar takibi için aktif silah ve el içi toplam hasar (yalnızca kendimiz)
@@ -2043,6 +2044,12 @@ class AutoGameTracker:
                 return {"ak47": "AK", "m4a1_silencer": "M4A1-S", "m4a1": "M4", "awp": "AWP", "deagle": "Deagle",
                         "ssg08": "Scout", "usp_silencer": "USP", "glock": "Glock"}.get(name, name.upper())
         return ""
+
+    @staticmethod
+    def _configured_names() -> Set[str]:
+        """Ayarlardaki oyuncu adı (GSI gelmeden önce kendi sohbet satırlarımızı tanımak için)."""
+        n = (load_config().get("player_name") or "").strip().lower()
+        return {n} if n else set()
 
     def _ctx_for(self, sender: str, lang: str) -> Dict[str, Any]:
         """Dalaşma için gerçek bağlam: harita, mod, skor, K/D, karşılıklı kill sayısı."""

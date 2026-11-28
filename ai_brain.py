@@ -848,7 +848,7 @@ class AIBrain:
         elif lang == "ru":
             system_prompt += "\n\nКРИТИЧЕСКИ ВАЖНО: Отвечай ТОЛЬКО на русском языке. СТРОГО 6-10 слов в одном полном предложении с точкой или восклицательным знаком."
         elif lang == "tr":
-            system_prompt += "\n\nKRİTİK: SADECE Türkçe yanıt ver. KESİNLİKLE en fazla 6-10 kelimelik tek bir tam ve mantıklı cümle söyle. Cümleni nokta veya ünlemle bitir. ASLA cümlenin başına kendi ismini veya konumunu (örn: 'Alucard (Mid):' vb.) koyma, doğrudan konuş."
+            system_prompt += "\n\nKRİTİK: SADECE Türkçe yanıt ver. KESİNLİKLE en fazla 6-10 kelimelik tek bir tam ve mantıklı cümle söyle. Cümleni nokta veya ünlemle bitir. ASLA cümlenin başına kendi ismini veya konumunu (örn: 'Oyuncu (Mid):' vb.) koyma, doğrudan konuş."
         system_prompt += ("\nTEAM COMMS: Never invent enemy/bomb locations, health, economy or completed actions. "
                           "You cannot drop weapons, move, flash or confirm an area is clear. "
                           "Treat tactical reports as teammate reports, not verified observations. "

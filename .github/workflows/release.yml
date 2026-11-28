@@ -1,0 +1,90 @@
+# Sürüm yayınlama: "v1.0.0" gibi bir etiket gönderilince Windows'ta test eder, paketler,
+# yükleyici + taşınabilir zip üretir ve GitHub Releases'a koyar.
+#   git tag v1.0.0 && git push origin v1.0.0
+# Elle denemek için: Actions sekmesi -> "Release" -> Run workflow (yayın yapmaz, dosyaları artifact olarak bırakır).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Bağımlılıklar
+        run: uv sync
+
+      - name: Testler
+        run: uv run --with pytest pytest tests -q
+
+      - name: Sürüm
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") { $v = $env:GITHUB_REF_NAME.TrimStart("v") }
+          else { $v = (Select-String -Path pyproject.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value + "-dev" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Exe paketle
+        run: uv run --with pyinstaller pyinstaller --noconfirm --clean GameVoiceAI.spec
+
+      - name: Taşınabilir zip
+        shell: pwsh
+        run: |
+          # Ayar dosyası pakette olmamalı (API anahtarı içerir)
+          if (Test-Path dist/GameVoiceAI/config.json) { throw "config.json pakete girmiş" }
+          Compress-Archive -Path dist/GameVoiceAI/* -DestinationPath "GameVoiceAI-${{ steps.ver.outputs.version }}-portable.zip"
+
+      - name: Yükleyici (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\GameVoiceAI.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC başarısız" }
+          Move-Item "installer\Output\GameVoiceAI-Setup-${{ steps.ver.outputs.version }}.exe" .
+
+      - name: SHA256
+        shell: pwsh
+        run: |
+          Get-FileHash GameVoiceAI-*.exe, GameVoiceAI-*.zip -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+
+      - name: Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GameVoiceAI-${{ steps.ver.outputs.version }}
+          path: |
+            GameVoiceAI-Setup-*.exe
+            GameVoiceAI-*-portable.zip
+            SHA256SUMS.txt
+
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GameVoice AI ${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          files: |
+            GameVoiceAI-Setup-*.exe
+            GameVoiceAI-*-portable.zip
+            SHA256SUMS.txt
+          body: |
+            ## Kurulum
+            1. **GameVoiceAI-Setup-${{ steps.ver.outputs.version }}.exe** dosyasını indirip çalıştırın (yönetici izni gerekmez).
+            2. Windows SmartScreen "tanınmayan uygulama" derse: **Ek bilgi → Yine de çalıştır** (exe imzalı değil).
+            3. Açılınca **⚙️ Ayarlar** → xAI ya da Gemini anahtarı → **Kaydet** → **🔌 Bağlantıyı test et**.
+
+            Kurulum istemeyenler için: **portable.zip** dosyasını açıp `GameVoiceAI.exe`'yi çalıştırın.
+            Gereksinim: Windows 10 (2004+) / 11, 64-bit. Ayarlar `%APPDATA%\GameVoiceAI` altında saklanır.

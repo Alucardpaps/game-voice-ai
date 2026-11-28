@@ -203,6 +203,9 @@
                     </select></label>
                 <div class="row" style="grid-column: 1 / -1; margin-top: 0"><button id="btn-test-ai" class="btn" type="button">🔌 Bağlantıyı test et</button>
                     <span class="muted" id="ai-test-result">Anahtarı girip Kaydet'e bas, sonra test et.</span></div>
+                <label class="field"><span>Oyundaki adın (isteğe bağlı)</span>
+                    <input type="text" id="setting-player-name" placeholder="ör. Nick123" maxlength="40" autocomplete="off">
+                    <small>Kendi sohbet mesajlarını tanımak için.</small></label>
                 <label class="field"><span>Özel tarz promptu</span>
                     <textarea id="setting-custom-prompt" rows="2" placeholder="Cevap tarzı 'Özel' iken kullanılır"></textarea></label>
             </div>
@@ -292,6 +295,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=26"></script>
+<script src="/static/app.js?v=27"></script>
 </body>
 </html>

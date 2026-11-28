@@ -69,6 +69,7 @@ class ConfigModel(BaseModel):
     radar_auto_callouts: Optional[bool] = None
     footstep_detect: Optional[bool] = None
     team_voice_listen: Optional[bool] = None
+    player_name: Optional[str] = None
     tone_chat: Optional[str] = None
     tone_info: Optional[str] = None
     tone_praise: Optional[str] = None

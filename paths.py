@@ -9,15 +9,29 @@ def is_frozen() -> bool:
     return bool(getattr(sys, "frozen", False))
 
 
+def user_data_dir() -> Path:
+    """Kurulu sürümün ayar/önbellek klasörü: %APPDATA%\\GameVoiceAI (güncellemede silinmez)."""
+    import os
+    base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    d = Path(base) / "GameVoiceAI"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def app_dir() -> Path:
-    """config.json burada durur (exe yanındaki klasör veya proje kökü)."""
+    """config.json ve yazılabilir dosyaların klasörü.
+
+    - Kaynak koddan çalışırken: proje kökü.
+    - Taşınabilir exe (exe'nin yanında ya da bir üstünde config.json var): o klasör.
+    - Kurulu exe (yükleyiciyle kurulmuş, yanında config yok): %APPDATA%\\GameVoiceAI.
+    """
     if is_frozen():
         exe_parent = Path(sys.executable).resolve().parent
         if (exe_parent / "config.json").exists():
             return exe_parent
         if (exe_parent.parent / "config.json").exists():
             return exe_parent.parent
-        return exe_parent
+        return user_data_dir()
     return Path(__file__).resolve().parent
 
 

@@ -704,7 +704,7 @@ class BotService:
 
             cfg = load_config()
             lang = cfg.get("ai_language", "tr").lower()
-            my_name = getattr(self.tracker, "my_name", None) or "Alucard"
+            my_name = getattr(self.tracker, "my_name", None) or "Oyuncu"
             loc = getattr(self.tracker, "my_last_loc", None) or ""
             import cs2_util
             import tone as tone_mod
@@ -759,7 +759,7 @@ class BotService:
             try:
                 import tts_prewarm
                 lang = (load_config().get("ai_language") or "tr").lower()
-                name = getattr(self.tracker, "my_name", "") or "Alucard"
+                name = getattr(self.tracker, "my_name", "") or "Oyuncu"
                 await tts_prewarm.prewarm(self.audio, lang, name, soundboard=SOUNDBOARD_VARIETY)
             except Exception as e:
                 print(f"[!] TTS ön ısıtma hatası: {e}")

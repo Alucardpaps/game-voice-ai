@@ -388,6 +388,7 @@ async function loadConfig() {
     const set = (id, v) => { if (v !== undefined && v !== null && $(id)) $(id).value = String(v); };
     set("setting-ai-provider", cfg.ai_provider || "auto");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
+    set("setting-player-name", cfg.player_name || "");
     // Kayıtlı ses kısaltılmış listede yoksa ekle (yoksa Kaydet'te ses ayarı boşalırdı)
     if (cfg.tts_voice && !$("setting-voice").querySelector(`option[value="${CSS.escape(cfg.tts_voice)}"]`)) {
         $("setting-voice").appendChild(new Option(cfg.tts_voice, cfg.tts_voice));
@@ -440,6 +441,7 @@ async function saveSettings() {
     const updates = {
         ai_provider: v("setting-ai-provider"),
         custom_persona_prompt: v("setting-custom-prompt").trim(),
+        player_name: v("setting-player-name").trim(),
         tts_voice: v("setting-voice"),
         tts_rate: v("setting-rate"),
         hotkey: v("setting-hotkey"),

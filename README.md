@@ -6,7 +6,27 @@ Zeka sırası: **xAI Grok** → **Gemini** → çevrimdışı hazır cümleler.
 
 ---
 
-## Kurulum ve çalıştırma
+## Kurulum (oyuncular için)
+
+1. GitHub sayfasında **Releases** bölümünden son sürümün **`GameVoiceAI-Setup-x.y.z.exe`** dosyasını indirin.
+2. Çalıştırın; yönetici izni istemez, masaüstü ve Başlat menüsü kısayolu ekler.
+3. Windows SmartScreen "tanınmayan uygulama" derse **Ek bilgi → Yine de çalıştır** (exe imzalı değil). İndirdiğiniz dosyayı Release'teki `SHA256SUMS.txt` ile doğrulayabilirsiniz.
+4. Açılınca **⚙️ Ayarlar** → xAI ya da Gemini anahtarı → **Kaydet** → **🔌 Bağlantıyı test et**.
+
+Kurulum istemiyorsanız `…-portable.zip` dosyasını açıp `GameVoiceAI.exe`'yi çalıştırın. Gereksinim: Windows 10 (2004+) / 11, 64-bit. Ayarlar `%APPDATA%\GameVoiceAI` altında durur; kaldırıp yeniden kurunca korunur. İsterseniz Ayarlar'da oyundaki adınızı (`player_name`) girin.
+
+## Yeni sürüm yayınlama (geliştirici)
+
+`pyproject.toml` içindeki sürümü güncelleyin, commit'leyin ve etiket gönderin:
+
+```bat
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+GitHub Actions (`.github/workflows/release.yml`) Windows'ta testleri çalıştırır, exe'yi paketler, Inno Setup ile yükleyiciyi (`installer/GameVoiceAI.iss`) ve taşınabilir zip'i üretir, hepsini Releases'a koyar. Etiketsiz denemek için Actions sekmesinden **Release → Run workflow** (dosyalar artifact olarak kalır).
+
+## Kaynaktan kurulum ve çalıştırma
 
 ```bat
 uv sync

@@ -36,7 +36,7 @@ def _lines_for(obj, lang: str) -> List[str]:
     return out
 
 
-def collect_phrases(lang: str, my_name: str = "Alucard", soundboard: dict | None = None) -> List[str]:
+def collect_phrases(lang: str, my_name: str = "Oyuncu", soundboard: dict | None = None) -> List[str]:
     import fallback_pool as fp
     seen: Set[str] = set()
     result: List[str] = []
@@ -71,7 +71,7 @@ def collect_phrases(lang: str, my_name: str = "Alucard", soundboard: dict | None
     return result
 
 
-async def prewarm(audio, lang: str, my_name: str = "Alucard", soundboard: dict | None = None,
+async def prewarm(audio, lang: str, my_name: str = "Oyuncu", soundboard: dict | None = None,
                   concurrency: int = 5, limit: int = 700) -> dict:
     """audio: AudioEngine. Eksik cümleleri edge-tts ile üretip önbelleğe yazar."""
     global _running

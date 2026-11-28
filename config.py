@@ -13,6 +13,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "ai_provider": "auto",  # auto | xai | gemini | offline
     "xai_model": "grok-4.6",
     "selected_persona": "argo",
+    "player_name": "",                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
     "tts_voice": "tr-TR-AhmetNeural",
     "tts_rate": "+10%",

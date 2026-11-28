@@ -46,7 +46,7 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
 
     with open(log, "a", encoding="utf-8") as f:
         # Rakip, all chat — satır iki parça halinde yazılıyor
-        f.write("11/24 21:00:43  [HERKES] _FOGAN_‎ [ÖLÜ]: ")
+        f.write("11/24 21:00:43  [HERKES] rakip_oyuncu‎ [ÖLÜ]: ")
         f.flush()
         time.sleep(0.4)
         f.write("ez noobs\n")
@@ -67,11 +67,11 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
     shown = [(h.get("sender"), h.get("source"), h.get("user")) for h in history if h.get("user")]
     replies = [(h.get("sender"), h.get("source"), h.get("bot")) for h in history if h.get("bot")]
     # Her mesaj panele düşer (cevap verilmeyen "hadi" dahil)
-    assert ("_FOGAN_", "allchat", "ez noobs") in shown
+    assert ("rakip_oyuncu", "allchat", "ez noobs") in shown
     assert ("mehmet", "teamchat", "aga drop atsana") in shown
     assert ("mehmet", "teamchat", "hadi") in shown
     # Cevaplar ayrı satır, ses düğmesi yok
-    assert ("_FOGAN_", "allchat", "Skor tablosuna bak da öyle konuş kanka!") in replies
+    assert ("rakip_oyuncu", "allchat", "Skor tablosuna bak da öyle konuş kanka!") in replies
     assert any(r[0] == "mehmet" and r[1] == "teamchat" for r in replies)
     assert len(replies) == 2
     assert all(not h.get("audio_url") for h in history)
@@ -81,13 +81,13 @@ def test_reply_by_type():
     from conversation_analysis import decide_reply
 
     def mode(text, channel="team", **kw):
-        d = decide_reply(text, channel=channel, lang="tr", my_names=["alucard"], **kw)
+        d = decide_reply(text, channel=channel, lang="tr", my_names=["testoyuncu"], **kw)
         return d["intent"], d["mode"]
 
     # Rakip / all chat: laf atma -> AI dalaşma, selam -> hazır, hitap -> cevap; geri kalanı sessiz
     assert mode("ez noobs", "all") == ("frustration", "banter")
     assert mode("glhf", "all") == ("greeting", "template")
-    assert mode("alucard bot musun", "all")[1] in ("banter", "ai")
+    assert mode("testoyuncu bot musun", "all")[1] in ("banter", "ai")
     assert mode("что", "all")[1] == "none"
     assert mode("who wants to trade skins", "all")[1] == "none"
     assert mode("ez noobs", "all", banter_enabled=False)[1] == "none"
