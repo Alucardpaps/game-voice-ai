@@ -664,6 +664,9 @@ class BotService:
             lang = value
         elif action == "style":
             save_config({"selected_persona": value})
+        elif action == "preset":
+            import presets
+            await presets.apply(self, value)
         elif action == "summary":
             from cs2_context import map_display
             t = self.tracker

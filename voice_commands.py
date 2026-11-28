@@ -45,6 +45,13 @@ def parse(text: str) -> Optional[Tuple[str, Any]]:
     if not words or words[0] not in WAKE:
         return None
     rest = " " + " ".join(words[1:]) + " "
+    # "bot mod rekabetçi" / "bot profil sessiz"
+    for i, w in enumerate(words[1:-1], start=1):
+        if w in ("mod", "modu", "profil", "profili", "mode", "preset"):
+            from presets import resolve
+            pid = resolve(words[i + 1])
+            if pid:
+                return "preset", pid
     for phrases, action, value in _RULES:
         if any(f" {p} " in rest for p in phrases):
             return action, value
@@ -67,6 +74,9 @@ def confirm_text(action: str, value: Any, lang: str) -> str:
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     if (action, value) in CONFIRM:
         return CONFIRM[(action, value)][lang]
+    if action == "preset":
+        from presets import PRESETS
+        return {"tr": "Profil: ", "en": "Preset: ", "ru": "Профиль: "}[lang] + PRESETS[value]["label"]
     if action == "lang":
         return {"tr": "Dil: Türkçe", "en": "Language: English", "ru": "Язык: русский"}[value]
     if action == "style":

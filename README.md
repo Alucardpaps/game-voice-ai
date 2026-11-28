@@ -112,11 +112,28 @@ Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot
 | bot tarzı sert / argo / esprili / ciddi / koç / robot | Cevap tarzı |
 | bot dili türkçe / ingilizce / rusça | Dil |
 | bot özet | Maç özetini panele getir |
+| bot mod rekabetçi / eğlence / sert / sessiz | Hızlı profil |
 | bot kalibrasyon başlat / durdur | Kalibrasyon kaydı |
+
+## Hızlı profiller
+
+Üst karttaki **Hızlı profil** butonları ya da "bot mod …" sesli komutu birden çok ayarı birlikte değiştirir:
+
+| Profil | Ne yapar |
+| --- | --- |
+| 🏆 Rekabetçi | Ciddi IGL tarzı, info sade, rakiple dalaşma ve kill sonrası laf kapalı |
+| 😎 Eğlence | Komik argo, dalaşma açık |
+| 💀 Sert | Küfürlü sohbet ve dalaşma (toxic), info ciddi |
+| 🤫 Sessiz | Hiç konuşmaz; yalnızca kısa info yazar |
+
+## Kendi cümlelerin ve takım morali
+
+- **Hazır sesler** bölümünden en fazla 20 kendi cümleni ekleyip tek tıkla söyletebilirsin.
+- Takım sohbetinde ya da sesinde 2 dakikada 3+ sinirli mesaj gelirse bot (5 dakikada en fazla bir kez) sakinleştirici kısa bir cümle yazar/söyler; "bot sus" dendiyse susar.
 
 ## Maç özeti
 
-Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. API: `/api/match/summary`.
+Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. Her biten maç kaydedilir: **📈 Geçmiş** son maçları, ortalama K/D, ADR, kazanma oranını ve son 5 maçın önceki 5'e göre değişimini gösterir. API: `/api/match/summary`, `/api/match/history`.
 
 ## Kalibrasyon kaydı
 

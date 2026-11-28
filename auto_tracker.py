@@ -168,6 +168,9 @@ class AutoGameTracker:
         self.match_report = MatchReport()
         self.last_match_summary: Optional[Dict[str, Any]] = None
         self._last_map_phase: str = ""
+        # Takım morali: kısa sürede birden çok sinirli takım mesajı -> bir kez sakinleştir
+        self._neg_team: List[float] = []
+        self._last_morale: float = 0.0
         self._last_hp_alert_time: float = 0.0
         self._last_man_advantage_time: float = 0.0
         self._last_advantage_announced: bool = False
@@ -629,6 +632,8 @@ class AutoGameTracker:
         calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
                   intent=analyze_message(text)["intent"], replied=bool(reply))
         self.match_report.note_voice(replied=bool(reply))
+        if analyze_message(text)["intent"] == "frustration":
+            self._note_team_mood()
         self.bot.append_history({
             "user": text, "source": source_tag, "bot": reply, "incoming_text": text, "time": time.strftime("%H:%M:%S"),
             "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
@@ -1109,6 +1114,8 @@ class AutoGameTracker:
             self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
         calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
         self.match_report.note_chat(replied=pre["mode"] != "none")
+        if not is_enemy_or_all and pre["intent"] == "frustration":
+            self._note_team_mood()
         if pre["mode"] == "none":
             print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
             return
@@ -2066,6 +2073,30 @@ class AutoGameTracker:
             type_chat = noise_level == "all" or action_type in self.CHAT_EVENTS or action_type.startswith("ROUND_START")
             asyncio.create_task(self._emit(event_text, action_type, type_chat=type_chat, speak=True))
 
+    MORALE_LINES = {
+        "tr": ["Beyler sakin, bir el sıfırlayalım; iletişim kısa ve net.", "Kafalar soğusun, birbirimize değil rakibe odak.",
+               "Gerilmeyelim, sıradaki el toparlarız; info kısa olsun."],
+        "en": ["Let's reset, short and clear comms.", "Cool heads, focus on them not each other.",
+               "Deep breath, we get the next one; keep comms short."],
+        "ru": ["Спокойно, перезапускаемся; коротко и по делу.", "Остынем, фокус на сопернике, не друг на друге."],
+    }
+
+    def _note_team_mood(self) -> None:
+        """Takım sinirliyse (2 dk'da 3+ sinirli mesaj) 5 dk'da en fazla bir kez sakinleştirici cümle."""
+        import random as _r
+        now = time.time()
+        self._neg_team = [t for t in self._neg_team if now - t < 120.0] + [now]
+        if len(self._neg_team) < 3 or now - self._last_morale < 300.0:
+            return
+        self._last_morale = now
+        self._neg_team = []
+        lang = (load_config().get("ai_language") or "tr").lower()
+        line = _r.choice(self.MORALE_LINES.get(lang, self.MORALE_LINES["tr"]))
+        self.bot._broadcast({"type": "morale", "level": "low"})
+        print("[*] Takım morali düşük: sakinleştirme")
+        if self.loop:
+            asyncio.run_coroutine_threadsafe(self._emit(line, "MORAL", type_chat=True, speak=True), self.loop)
+
     async def _publish_match_summary(self, lang: str, map_name: str) -> None:
         """Maç bitince panele özet kartı ve kısa sesli özet (övgü tonunda)."""
         try:
@@ -2074,6 +2105,11 @@ class AutoGameTracker:
             print(f"[!] Maç özeti oluşturulamadı: {e}")
             return
         self.last_match_summary = data
+        try:
+            import match_history
+            match_history.save(data)
+        except Exception as e:
+            print(f"[!] Maç geçmişi kaydedilemedi: {e}")
         print("[*] " + data["text"].replace("\n", " | "))
         self.bot.append_history({"user": "", "source": "summary", "bot": data["text"], "summary": data,
                                  "time": time.strftime("%H:%M:%S")})

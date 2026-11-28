@@ -137,6 +137,20 @@ textarea { resize: vertical; }
 .tone-hint { margin-top: 8px; line-height: 1.4; }
 .tone-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; margin-top: 8px; }
 .tone-grid label { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.preset-field { margin-top: 10px; }
+.preset-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.preset-row button { padding: 6px 4px; font-size: 12px; font-weight: 600; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preset-row button:hover { border-color: rgba(34,211,238,.5); }
+.preset-row button.on { background: rgba(34,211,238,.14); border-color: var(--accent); color: var(--ink); }
+.sub-h { margin-top: 12px; }
+.phrase-list { display: flex; flex-direction: column; gap: 5px; }
+.phrase { display: flex; gap: 4px; }
+.phrase .say { flex: 1; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phrase .say:hover { border-color: rgba(34,211,238,.45); }
+.phrase .del { border: 0; background: transparent; color: var(--ink-3); cursor: pointer; font-size: 15px; padding: 0 6px; }
+.phrase .del:hover { color: var(--bad); }
+.phrase-form { display: flex; gap: 6px; margin-top: 7px; }
+.phrase-form input { flex: 1; min-width: 0; }
 .radar-line { display: flex; align-items: center; gap: 7px; margin-top: 10px; font-size: 12.5px; color: var(--ink-2); padding: 6px 9px; border-radius: 8px; background: var(--panel-2); }
 .rdot { width: 8px; height: 8px; border-radius: 50%; background: #3b4556; }
 .radar-line.hot { color: #ffd0d8; background: rgba(255,77,109,.12); }

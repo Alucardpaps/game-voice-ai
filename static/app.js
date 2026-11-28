@@ -17,6 +17,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     await loadConfig();
     loadGames();
     loadTones();
+    loadPresets();
+    loadPhrases();
     loadSoundboard();
     loadDevices();
 });
@@ -95,6 +97,12 @@ function onMessage(m) {
         case "voice_playback_state": setChecked("toggle-voice-playback", m.enabled); break;
         case "language_changed": $("lang-select").value = m.language; break;
         case "typed_chat": toast(`💬 Oyuna yazıldı: ${m.text}`); break;
+        case "preset_applied":
+            toast(`⚡ Profil: ${m.label}`);
+            document.querySelectorAll("#preset-row button").forEach((b) => b.classList.toggle("on", b.dataset.id === m.id));
+            loadConfig().then(loadTones);
+            break;
+        case "morale": toast("🧯 Takım morali düşük, sakinleştirici bir cümle söylendi"); break;
         case "command":
             toast(`🎙️ ${m.text}`);
             if (m.action === "style") loadConfig().then(loadTones);
@@ -269,6 +277,25 @@ function bindUi() {
             const r = await api("/api/match/summary");
             renderItem({ source: "summary", bot: (r.final ? "" : "⏳ ") + r.text, time: "" });
         } catch (e) { toast("Özet alınamadı"); }
+    });
+
+    $("btn-match-history").addEventListener("click", async () => {
+        try {
+            const r = await api("/api/match/history");
+            renderItem({ source: "summary", bot: r.text, time: "" });
+        } catch (e) { toast("Geçmiş alınamadı"); }
+    });
+
+    $("phrase-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const inp = $("phrase-input");
+        const text = inp.value.trim();
+        if (!text) return;
+        try {
+            const r = await post("/api/phrases", { text });
+            inp.value = "";
+            renderPhrases(r.phrases);
+        } catch (err) { toast("Eklenemedi (en fazla 20 cümle)"); }
     });
 
     $("btn-clear-chat").addEventListener("click", async () => {
@@ -541,6 +568,48 @@ async function loadTones() {
         grid.append(lab, sel);
     });
     summary();
+}
+
+// ---------------------------------------------------------------- hızlı profiller ve kendi cümlelerin
+async function loadPresets() {
+    let d;
+    try { d = await api("/api/presets"); } catch (e) { return; }
+    const row = $("preset-row");
+    row.innerHTML = "";
+    (d.presets || []).forEach((p) => {
+        const b = el("button", "", p.label);
+        b.type = "button";
+        b.dataset.id = p.id;
+        b.title = p.desc;
+        b.addEventListener("click", () => post("/api/presets/apply", { id: p.id }).catch(() => toast("Profil uygulanamadı")));
+        row.appendChild(b);
+    });
+}
+
+function renderPhrases(list) {
+    const box = $("phrase-list");
+    box.innerHTML = "";
+    (list || []).forEach((text) => {
+        const row = el("div", "phrase");
+        const say = el("button", "say", text);
+        say.type = "button";
+        say.title = "Söyle";
+        say.addEventListener("click", () => post("/api/speak", { text }).then(() => toast(`🗣️ ${text}`)).catch(() => toast("Söylenemedi")));
+        const del = el("button", "del", "×");
+        del.type = "button";
+        del.title = "Sil";
+        del.setAttribute("aria-label", `Sil: ${text}`);
+        del.addEventListener("click", async () => {
+            try { renderPhrases((await post("/api/phrases/delete", { text })).phrases); } catch (e) { toast("Silinemedi"); }
+        });
+        row.append(say, del);
+        box.appendChild(row);
+    });
+    if (!list || !list.length) box.appendChild(el("div", "muted", "Henüz cümle yok."));
+}
+
+async function loadPhrases() {
+    try { renderPhrases((await api("/api/phrases")).phrases); } catch (e) { /* yok */ }
 }
 
 // ---------------------------------------------------------------- oyun

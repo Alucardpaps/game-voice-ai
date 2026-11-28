@@ -28,8 +28,10 @@ def test_report_numbers():
     assert d["spoken"].startswith("Maç bitti: 6 kill")
 
 
-def test_gameover_publishes_summary(monkeypatch):
+def test_gameover_publishes_summary(monkeypatch, tmp_path):
     import auto_tracker
+    import paths
+    monkeypatch.setattr(paths, "app_dir", lambda: tmp_path)  # maç geçmişi geçici klasöre
     import game_profiles
     import cs2_util
 

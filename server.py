@@ -184,6 +184,62 @@ async def api_match_summary():
     from cs2_context import map_display
     return {"final": False, **t.match_report.build(lang, t.score_us, t.score_them, map_display(t.last_gsi_state.get("map", "")))}
 
+@app.get("/api/match/history")
+async def api_match_history():
+    """Kayıtlı maçlar (en yeni önce), genel ortalama, son 5 / önceki 5 trendi ve panel metni."""
+    import match_history
+    lang = (load_config().get("ai_language") or "tr").lower()
+    return {**match_history.stats(), "text": match_history.text(lang)}
+
+
+@app.get("/api/presets")
+async def api_presets():
+    import presets
+    return {"presets": presets.options()}
+
+
+class PresetModel(BaseModel):
+    id: str
+
+
+@app.post("/api/presets/apply")
+async def api_preset_apply(model: PresetModel):
+    import presets
+    res = await presets.apply(bot_service, model.id)
+    if not res:
+        raise HTTPException(status_code=404, detail="Profil bulunamadı")
+    return {"status": "success", **res}
+
+
+class PhraseModel(BaseModel):
+    text: str
+
+
+@app.get("/api/phrases")
+async def api_phrases():
+    return {"phrases": list(load_config().get("custom_phrases") or [])}
+
+
+@app.post("/api/phrases")
+async def api_phrase_add(model: PhraseModel):
+    text = " ".join((model.text or "").split())[:120]
+    if not text:
+        raise HTTPException(status_code=400, detail="Cümle boş olamaz")
+    items = [p for p in (load_config().get("custom_phrases") or []) if p != text]
+    if len(items) >= 20:
+        raise HTTPException(status_code=400, detail="En fazla 20 cümle")
+    items.append(text)
+    save_config({"custom_phrases": items})
+    return {"phrases": items}
+
+
+@app.post("/api/phrases/delete")
+async def api_phrase_delete(model: PhraseModel):
+    items = [p for p in (load_config().get("custom_phrases") or []) if p != model.text]
+    save_config({"custom_phrases": items})
+    return {"phrases": items}
+
+
 @app.get("/api/tones")
 async def api_tones():
     """Ton seçenekleri (başlıklara göre) ve alanların şu anki tonu."""

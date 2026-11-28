@@ -24,3 +24,7 @@ vbcable/
 
 # Ayar yedekleri (API anahtarı içerir)
 config.*.json
+
+# Kullanıcı verisi (maç geçmişi, kalibrasyon kayıtları)
+match_history.json
+calibration/
