@@ -170,9 +170,9 @@ Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini an
 1. [Ollama](https://ollama.com) kurun ve bir model indirin, ör. `ollama pull gemma3:12b` (≈8 GB; 8–12 GB ekran kartı belleği önerilir, daha hafifi `gemma3:4b`).
 2. **⚙️ Ayarlar** → Sağlayıcı: **Yerel AI** → Yerel model: listeden seçin → **Kaydet** → **🔌 Bağlantıyı test et**.
 
-- **Otomatik** sağlayıcıda yerel model seçiliyse: anahtar yoksa ya da bulut AI hata verirse yerel modele düşülür.
+- Yerel model yalnızca Sağlayıcı **Yerel AI** iken kullanılır. **Otomatik** modda bulut AI hata verince yerel modele düşmek isterseniz Ayarlar'da **Otomatikte yerele düş**'ü açın (kapalı önerilir: model yüklenince 12B için ~8 GB ekran kartı + RAM kullanılır, oyunda kasma yapabilir).
 - **Yerel AI** seçiliyse sohbet cevapları internete hiç çıkmaz. (Konuşmayı yazıya çevirme ve seslendirme şimdilik çevrimiçi servisleri kullanır.)
-- Model, kullanılmadığında bellekten atılmasın diye 60 dk boyunca açık tutulur (ilk cevaptan sonra cevaplar ~1 sn).
+- "Yerel AI" seçiliyken model 10 dk bellekte tutulur (`local_ai_keep_alive`); "Yerel AI"dan çıkınca ve uygulama kapanınca bellekten boşaltılır. Oyunla birlikte kullanacaksanız 12 GB ekran kartında `gemma3:4b` daha uygun.
 - LM Studio için sunucu adresi: `http://127.0.0.1:1234/v1`.
 
 ## API anahtarları

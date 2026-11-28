@@ -508,9 +508,28 @@ def start_dns_warmer(hosts=("generativelanguage.googleapis.com", "api.x.ai", "ww
 _LOCAL_WARM_STARTED = False
 
 
+def _ollama_root(cfg) -> str:
+    root = (cfg.get("local_ai_url") or "http://127.0.0.1:11434/v1").rstrip("/")
+    return root[:-3] if root.endswith("/v1") else root
+
+
+def unload_local_model(cfg=None) -> None:
+    """Modeli Ollama belleğinden hemen çıkarır (RAM/ekran kartı belleği boşalır). Ollama değilse geçer."""
+    import requests
+    cfg = cfg or load_config()
+    model = (cfg.get("local_ai_model") or "").strip()
+    if not model:
+        return
+    try:
+        requests.post(_ollama_root(cfg) + "/api/generate", json={"model": model, "keep_alive": 0}, timeout=5)
+    except Exception:
+        pass
+
+
 def start_local_warmer(every: float = 60.0) -> None:
-    """Yerel model seçiliyken Ollama'ya modeli 60 dk bellekte tutmasını söyler (boştayken 5 dk'da
-    bellekten atıyor, sonraki ilk cevap birkaç sn gecikiyordu). Ollama değilse sessizce geçer."""
+    """Yalnızca sağlayıcı "Yerel AI" iken modeli kısa süre (local_ai_keep_alive, varsayılan 10 dk)
+    bellekte tutar; "Yerel AI"dan çıkılınca modeli boşaltır. 12B model ~8 GB ekran kartı + ~12 GB
+    RAM ayırıyor; gereksiz yere açık kalırsa bilgisayar ve oyun kasıyordu."""
     global _LOCAL_WARM_STARTED
     if _LOCAL_WARM_STARTED:
         return
@@ -520,18 +539,18 @@ def start_local_warmer(every: float = 60.0) -> None:
 
     def _loop():
         import requests
-        last_model, last_t = "", 0.0
+        was_local, last_model = False, ""
         while True:
             try:
                 cfg = load_config()
                 model = (cfg.get("local_ai_model") or "").strip()
-                pref = (cfg.get("ai_provider") or "auto").lower()
-                use_local = model and (pref == "local" or (pref == "auto" and not (cfg.get("xai_api_key") or cfg.get("gemini_api_key"))))
-                if use_local and (model != last_model or _t.time() - last_t > 25 * 60):
-                    root = (cfg.get("local_ai_url") or "http://127.0.0.1:11434/v1").rstrip("/")
-                    root = root[:-3] if root.endswith("/v1") else root
-                    requests.post(root + "/api/generate", json={"model": model, "keep_alive": "60m"}, timeout=60)
-                    last_model, last_t = model, _t.time()
+                is_local = bool(model) and (cfg.get("ai_provider") or "auto").lower() == "local"
+                if is_local and model != last_model:
+                    keep = f"{int(cfg.get('local_ai_keep_alive', 10) or 10)}m"
+                    requests.post(_ollama_root(cfg) + "/api/generate", json={"model": model, "keep_alive": keep}, timeout=120)
+                elif was_local and not is_local:
+                    unload_local_model({**cfg, "local_ai_model": last_model})  # "Yerel AI"dan çıkıldı: belleği boşalt
+                was_local, last_model = is_local, (model if is_local else "")
             except Exception:
                 pass
             _t.sleep(every)
@@ -608,7 +627,9 @@ class AIBrain:
         pref = (load_config().get("ai_provider") or "auto").lower()
         if pref == "offline":
             return "offline"
+        cfg_now = load_config()
         local_ok = bool(self._local_cfg()["model"])
+        local_fallback = local_ok and bool(cfg_now.get("local_ai_fallback", False))
         if pref == "local":
             return "local" if local_ok else "offline"
         if pref == "xai":
@@ -619,7 +640,7 @@ class AIBrain:
             return "xai"
         if self.client:
             return "gemini"
-        if local_ok:
+        if local_fallback:
             return "local"
         return "offline"
 
@@ -861,7 +882,9 @@ class AIBrain:
     async def _complete(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
         provider = self.active_provider()
         order = []
-        has_local = bool(self._local_cfg()["model"])
+        # Bulut hata verince yerel modele düşmek yalnızca açıkça izin verildiyse (local_ai_fallback):
+        # yoksa oyun ortasında 8 GB'lık model yüklenip bilgisayarı kasabiliyordu
+        has_local = bool(self._local_cfg()["model"]) and bool(load_config().get("local_ai_fallback", False))
         if provider == "local":
             order = ["local"]  # yalnızca yerel seçildiyse internete çıkmaz
         elif provider == "xai":

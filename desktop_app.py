@@ -378,6 +378,11 @@ def run() -> None:
             ptt_controller.emergency_release()
         except Exception:
             pass
+        try:
+            from ai_brain import unload_local_model
+            threading.Thread(target=unload_local_model, daemon=True).start()  # yerel modeli bellekten çıkar
+        except Exception:
+            pass
         threading.Timer(1.2, lambda: os._exit(0)).start()
 
     try:

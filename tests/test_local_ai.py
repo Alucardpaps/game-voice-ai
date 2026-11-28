@@ -69,7 +69,9 @@ def test_provider_order_and_offline(monkeypatch):
     b = ai_brain.AIBrain()
     b.xai_key, b.client = "", None
     monkeypatch.setattr(b, "_init_client", lambda: None)
-    assert b.active_provider() == "local"           # anahtar yok: yerel devreye girer
+    assert b.active_provider() == "offline"         # anahtar yok ama yerele düşme izni yok: model yüklenmez
+    cfg["local_ai_fallback"] = True
+    assert b.active_provider() == "local"           # izin verildiyse yerel devreye girer
     cfg["local_ai_model"] = ""
     assert b.active_provider() == "offline"
     cfg["ai_provider"] = "local"
@@ -85,4 +87,21 @@ def test_models_endpoint(monkeypatch):
     assert r["ok"] and r["models"] == ["gemma3:12b", "qwen3:8b"]
     r = c.get("/api/local_ai/models?url=http://127.0.0.1:9/v1").json()   # kapalı port
     assert not r["ok"] and "ulaşılamadı" in r["error"]
+    srv.shutdown()
+
+
+def test_unload_sends_keep_alive_zero():
+    import ai_brain
+    srv_seen = []
+
+    class H(FakeOllama):
+        def do_POST(self):
+            srv_seen.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self._json({})
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    ai_brain.unload_local_model({"local_ai_url": f"http://127.0.0.1:{srv.server_port}/v1", "local_ai_model": "gemma3:12b"})
+    assert srv_seen == [("/api/generate", {"model": "gemma3:12b", "keep_alive": 0})]
+    ai_brain.unload_local_model({"local_ai_model": ""})   # model yoksa hiçbir şey göndermez
     srv.shutdown()

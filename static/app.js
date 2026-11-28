@@ -435,6 +435,7 @@ async function loadConfig() {
     const set = (id, v) => { if (v !== undefined && v !== null && $(id)) $(id).value = String(v); };
     set("setting-ai-provider", cfg.ai_provider || "auto");
     set("setting-local-url", cfg.local_ai_url || "http://127.0.0.1:11434/v1");
+    set("setting-local-fallback", cfg.local_ai_fallback ? "true" : "false");
     loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
@@ -491,6 +492,7 @@ async function saveSettings() {
         ai_provider: v("setting-ai-provider"),
         local_ai_url: v("setting-local-url").trim(),
         local_ai_model: v("setting-local-model"),
+        local_ai_fallback: v("setting-local-fallback") === "true",
         custom_persona_prompt: v("setting-custom-prompt").trim(),
         player_name: v("setting-player-name").trim(),
         tts_voice: v("setting-voice"),
@@ -589,7 +591,7 @@ async function loadLocalModels(selected) {
     if (selected && !(d.models || []).includes(selected)) sel.appendChild(new Option(`${selected} (sunucuda yok)`, selected));
     sel.value = selected || "";
     hint.textContent = d.ok
-        ? `${(d.models || []).length} model bulundu. Otomatik modda anahtar yoksa ya da bulut AI çökerse kullanılır.`
+        ? `${(d.models || []).length} model bulundu. Yalnızca Sağlayıcı "Yerel AI" iken kullanılır.`
         : d.error;
 }
 

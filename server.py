@@ -38,6 +38,7 @@ class ConfigModel(BaseModel):
     ai_provider: Optional[str] = None
     local_ai_url: Optional[str] = None
     local_ai_model: Optional[str] = None
+    local_ai_fallback: Optional[bool] = None
     xai_model: Optional[str] = None
     selected_persona: Optional[str] = None
     custom_persona_prompt: Optional[str] = None

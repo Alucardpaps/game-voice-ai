@@ -518,6 +518,11 @@ class BotService:
         except Exception:
             pass
         try:
+            from ai_brain import unload_local_model
+            unload_local_model()  # yerel model RAM/ekran kartı belleğinde kalmasın
+        except Exception:
+            pass
+        try:
             self.stop_auto_mode()
         except Exception:
             pass

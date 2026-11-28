@@ -220,7 +220,10 @@
                     <small>Ollama: …:11434/v1 · LM Studio: …:1234/v1</small></label>
                 <label class="field"><span>Yerel model <button type="button" class="link-btn" id="btn-local-refresh">yenile</button></span>
                     <select id="setting-local-model"><option value="">— seçilmedi —</option></select>
-                    <small id="local-model-hint">Otomatik modda anahtar yoksa ya da bulut AI çökerse kullanılır.</small></label>
+                    <small id="local-model-hint">Yalnızca Sağlayıcı "Yerel AI" iken kullanılır.</small></label>
+                <label class="field"><span>Otomatikte yerele düş</span>
+                    <select id="setting-local-fallback"><option value="false">Kapalı (önerilen)</option><option value="true">Açık</option></select>
+                    <small>Açıkken bulut AI hata verince yerel model yüklenir: 12B model ~8 GB ekran kartı + RAM kullanır, oyunda kasma yapabilir.</small></label>
                 <div class="row" style="grid-column: 1 / -1; margin-top: 0"><button id="btn-test-ai" class="btn" type="button">🔌 Bağlantıyı test et</button>
                     <span class="muted" id="ai-test-result">Anahtarı girip Kaydet'e bas, sonra test et.</span></div>
                 <label class="field"><span>Oyundaki adın (isteğe bağlı)</span>
@@ -315,6 +318,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=32"></script>
+<script src="/static/app.js?v=33"></script>
 </body>
 </html>

@@ -15,6 +15,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # Yerel AI (Ollama / LM Studio, OpenAI uyumlu): ai_provider "local" ya da auto'da son yedek
     "local_ai_url": "http://127.0.0.1:11434/v1",
     "local_ai_model": "",
+    "local_ai_fallback": False,       # otomatik modda bulut çökerse yerel modele düş (model yüklenir: RAM/ekran kartı)
+    "local_ai_keep_alive": 10,        # "Yerel AI" seçiliyken model kaç dakika bellekte kalsın
     "selected_persona": "argo",
     "player_name": "",                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
