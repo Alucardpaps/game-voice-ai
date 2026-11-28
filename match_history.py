@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -52,7 +53,7 @@ def save(summary: Dict[str, Any], when: Optional[float] = None, match_id: str = 
     entry["status"] = status
     if status != "finished":
         entry["result"] = None  # yarım maç kazanma oranına girmez
-    entry["id"] = match_id or f"m{int((when or time.time()) * 1000)}"
+    entry["id"] = match_id or f"m{uuid.uuid4().hex[:12]}"  # kimliksiz kayıt her zaman yeni maç
     with _lock:
         items = load()
         old = next((i for i in items if i.get("id") == entry["id"]), None)
