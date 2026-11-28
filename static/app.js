@@ -459,7 +459,7 @@ async function loadConfig() {
     });
     document.querySelectorAll("#banter-strip [data-cfg-seg]").forEach((seg) => {
         const key = seg.dataset.cfgSeg;
-        const val = cfg[key] || (key === "info_noise" ? "minimal" : "normal");
+        const val = cfg[key] || ({ info_noise: "minimal", reply_mode: "most" }[key] || "normal");
         seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === val));
     });
 }

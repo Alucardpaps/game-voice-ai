@@ -97,7 +97,7 @@ def test_team_voice_reply_flow(monkeypatch):
         audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None,
                               transcribe_wav_bytes=lambda wav: next(heard), speak_text=fake_speak),
         chat_history=history, append_history=history.append, last_heard_text="",
-        deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None,
+        deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None, voice_enabled=True,
         brain=SimpleNamespace(generate_response=fake_reply), _job_lock=None,
     )
     t = auto_tracker.AutoGameTracker(bot)
@@ -134,7 +134,7 @@ def test_discord_source_is_labelled(monkeypatch):
         audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None,
                               transcribe_wav_bytes=lambda wav: "kanka gelsene buraya", speak_text=fake_speak),
         chat_history=history, append_history=history.append, last_heard_text="",
-        deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None,
+        deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None, voice_enabled=True,
         brain=SimpleNamespace(generate_response=fake_reply), _job_lock=None,
     )
     t = auto_tracker.AutoGameTracker(bot)

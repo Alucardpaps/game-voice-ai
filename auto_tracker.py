@@ -642,10 +642,8 @@ class AutoGameTracker:
             self.bot.audio.set_state("idle")
             return
         self.last_comment_time = time.time()
-        do_type, do_speak = self.bot.deliver_mode("talk")
-        if do_type:
-            self.bot.type_in_game_chat(reply, team_only=True)
-        if do_speak:
+        # Sesli mesaja YALNIZCA sesle cevap (oyun sohbetine yazılmaz). Sesli cevap kapalıysa yalnızca panelde kalır.
+        if self.bot.voice_enabled:
             await self.bot.audio.speak_text(reply)
         else:
             self.bot.audio.set_state("idle")
@@ -967,42 +965,75 @@ class AutoGameTracker:
     # =========================================================================
     # 2. OYUN İÇİ METİN SOHBETİ (console.log) İZLEYİCİ
     # =========================================================================
-    def _chat_log_loop(self):
-        """CS2 console.log dosyasını takip ederek oyun içi yazılı sohbet mesajlarını yakalar."""
-        log_file = None
-        while not self._stop_event.is_set():
-            if not log_file or not log_file.exists():
-                log_file = find_cs2_console_log()
-                if not log_file:
-                    time.sleep(3.0)
-                    continue
+    @staticmethod
+    def _file_id(path) -> Any:
+        try:
+            st = os.stat(path)
+            return (st.st_ino, st.st_ctime)
+        except Exception:
+            return None
 
+    @staticmethod
+    def _line_is_stale(line: str, max_age: float = 120.0) -> bool:
+        """'11/28 20:31:40 ...' satırı max_age sn'den eskiyse True (yeni log baştan okunurken eski mesajlara cevap verme)."""
+        m = re.match(r"^(\d{2})/(\d{2}) (\d{2}):(\d{2}):(\d{2})", line)
+        if not m:
+            return False
+        import datetime as _dt
+        now = _dt.datetime.now()
+        try:
+            ts = now.replace(month=int(m.group(1)), day=int(m.group(2)), hour=int(m.group(3)),
+                             minute=int(m.group(4)), second=int(m.group(5)), microsecond=0)
+        except ValueError:
+            return False
+        return (now - ts).total_seconds() > max_age
+
+    def _chat_log_loop(self):
+        """CS2 console.log dosyasını takip ederek oyun içi yazılı sohbet mesajlarını yakalar.
+
+        Dosya AÇIK TUTULMAZ: her ~0,15 sn kısa süre açılıp yeni baytlar okunur ve kapatılır.
+        (Açık tutulan tanıtıcı CS2'nin açılışta console.log'u silip yeniden oluşturmasını engelliyor,
+        uygulama da eski dosyayı okumaya devam ediyordu: oyun sonradan açılınca hiçbir mesaj gelmiyordu.)
+        Dosya değişince (yeni kimlik ya da küçüldü) baştan okunur; 2 dakikadan eski satırlar atlanır.
+        """
+        pos: Optional[int] = None
+        fid: Any = None
+        from_start = False
+        pending = b""
+        while not self._stop_event.is_set():
             try:
-                with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
-                    f.seek(0, 2)  # Dosya sonuna git
-                    pending = ""  # CS2 satırı parça parça yazabilir: satır sonu gelene kadar birleştir
-                    while not self._stop_event.is_set():
-                        try:
-                            if os.path.getsize(log_file) < f.tell():
-                                f.seek(0, 0)
-                                pending = ""
-                        except Exception:
-                            pass
-                        chunk = f.readline()
-                        if not chunk:
-                            time.sleep(0.15)
+                log_file = find_cs2_console_log()
+                if not log_file or not log_file.exists():
+                    pos, fid = None, None
+                    self._stop_event.wait(3.0)
+                    continue
+                st = os.stat(log_file)
+                cur = (st.st_ino, st.st_ctime)
+                if pos is None:                      # ilk görüş: yalnızca bundan sonrası
+                    pos, fid, from_start = st.st_size, cur, False
+                elif cur != fid or st.st_size < pos:  # CS2 yeniden açıldı: yeni ya da kesilmiş dosya
+                    print("[*] CS2 console.log yenilendi, baştan okunuyor")
+                    pos, fid, from_start, pending = 0, cur, True, b""
+                if st.st_size > pos:
+                    with open(log_file, "rb") as f:
+                        f.seek(pos)
+                        data = f.read(min(st.st_size - pos, 4 * 1024 * 1024))
+                    pos += len(data)
+                    pending += data
+                    *lines, pending = pending.split(b"\n")  # son parça yarım satır olabilir: bekle
+                    for raw in lines:
+                        line = raw.decode("utf-8", errors="ignore").strip().lstrip("﻿")
+                        if not line or (from_start and self._line_is_stale(line)):
                             continue
-                        pending += chunk
-                        if not pending.endswith("\n"):
-                            continue  # yarım satır: kalanını bekle (eskiden iki parça ayrı işlenip kayboluyordu)
-                        line, pending = pending.strip(), ""
-                        if line:
-                            try:
-                                self._handle_chat_log_line(line)
-                            except Exception as e:
-                                print(f"[!] Sohbet satırı işlenemedi: {e}")
+                        try:
+                            self._handle_chat_log_line(line)
+                        except Exception as e:
+                            print(f"[!] Sohbet satırı işlenemedi: {e}")
+                    continue  # okunacak daha çok veri olabilir
             except Exception:
-                time.sleep(2.0)
+                self._stop_event.wait(1.0)
+                continue
+            self._stop_event.wait(0.15)
 
     def _handle_chat_log_line(self, line: str):
         """Konsol satırından gerçek oyuncu sohbetini ayıklar (CS2 Source 2 uyumlu)."""
@@ -1109,7 +1140,8 @@ class AutoGameTracker:
         from conversation_analysis import decide_reply
         banter_ok = bool(cfg.get("enemy_banter_enabled", True))
         pre = decide_reply(msg, channel="all" if is_enemy_or_all else "team", lang=lang,
-                           my_names=list(known_self | {my_name_lower}), banter_enabled=banter_ok)
+                           my_names=list(known_self | {my_name_lower}), banter_enabled=banter_ok,
+                           reply_mode=cfg.get("reply_mode", "most"))
         if pre["intent"] == "quiet_request" and not is_enemy_or_all:
             self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
         calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
@@ -1156,7 +1188,7 @@ class AutoGameTracker:
             msg, channel="all" if is_enemy_or_all else "team", lang=lang,
             my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
             sender_is_enemy=sender_is_enemy, banter_enabled=bool(config.get("enemy_banter_enabled", True)),
-            known={"enemy_loc": self.get_enemy_callout(lang=lang)},
+            known={"enemy_loc": self.get_enemy_callout(lang=lang)}, reply_mode=config.get("reply_mode", "most"),
         )
         print(f"[Sohbet] {sender}: {msg} -> tür={decision['intent']} cevap={decision['mode']}")
         if decision["mode"] == "none":
@@ -1184,6 +1216,21 @@ class AutoGameTracker:
                         self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
                 except asyncio.TimeoutError:
                     raw_reply = ""  # aşağıda hazır cevaba düşer
+            elif is_enemy_or_all:
+                if lang == "en":
+                    prompt = (f"Player '{sender}' wrote in CS2 all chat: '{msg}'. Reply in all chat in 3-10 words, witty and "
+                              "on-topic. Do not invent positions, money or actions.")
+                elif lang == "ru":
+                    prompt = (f"Игрок '{sender}' написал в общий чат CS2: '{msg}'. Ответь в общий чат, 3-10 слов, остроумно и по теме. "
+                              "Не выдумывай позиции, деньги и действия.")
+                else:
+                    prompt = (f"Oyuncu '{sender}' CS2 genel sohbetine şunu yazdı: '{msg}'. Genel sohbete 3-10 kelimelik esprili ve "
+                              "konuya uygun bir cevap yaz. Konum, para ya da yapmadığın bir eylem uydurma.")
+                try:
+                    raw_reply = await asyncio.wait_for(
+                        self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("banter", config)), timeout=7.0)
+                except asyncio.TimeoutError:
+                    raw_reply = ""
             else:
                 if lang == "en":
                     prompt = (f"Teammate '{sender}' wrote in team chat: '{msg}'. Reply like a real teammate in 3-8 words. "
@@ -1221,14 +1268,11 @@ class AutoGameTracker:
                 item = {"user": "", "sender": sender, "source": "teamchat", "bot": reply,
                         "time": time.strftime("%H:%M:%S")}
                 self.bot.append_history(item)
-                # Takım yazıyla sordu -> tek kanal: yazıyla cevap (yazı kapalıysa sesli)
-                do_type, do_speak = self.bot.deliver_mode("info")
-                if do_type:
+                # Yazılı mesaja YALNIZCA yazıyla cevap (sesli söylenmez). Yazı kapalıysa cevap yalnızca panelde kalır.
+                if self.bot.text_enabled:
                     self.bot.type_in_game_chat(reply, team_only=True)
-                if do_speak and not self.bot.audio.is_speaking:
-                    await self.bot.audio.speak_text(reply)
-                else:
-                    self.bot.audio.set_state("idle")
+                calib.log("emit", label="CHAT_REPLY_TEAM", text=reply, type_chat=True, speak=False)
+                self.bot.audio.set_state("idle")
 
     async def _notify_state(self, state: str):
         self.bot.audio.set_state(state)
@@ -1270,11 +1314,8 @@ class AutoGameTracker:
 
             reply = strip_name_prefix(reply)
             if reply:
-                # Tek kanal: sesli konuşmaya sesli cevap (ses kapalıysa takım chatine yazı)
-                do_type, do_speak = self.bot.deliver_mode("talk")
-                if do_type:
-                    self.bot.type_in_game_chat(reply, team_only=True)
-                if do_speak:
+                # Sesli konuşmaya YALNIZCA sesle cevap
+                if self.bot.voice_enabled:
                     await self.bot.audio.speak_text(reply)
                 else:
                     self.bot.audio.set_state("idle")

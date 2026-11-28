@@ -30,10 +30,12 @@ HELP = ("gel", "gelsene", "buraya gel", "yardim", "yardım", "yardim et", "help"
         "backup", "помоги", "сюда")
 INFO = ("nerede", "nerde", "nerdeler", "nereye", "info", "info ver", "ses var mi", "where", "callout", "где", "инфа", "инфо")
 ENCOURAGE = ("nt", "nice try", "unlucky", "sağlik olsun", "saglik olsun", "canin sağolsun", "canin sagolsun", "не повезло")
-PRAISE = ("helal", "adamsin", "güzel vuruş", "guzel vurus", "eline sağlik", "eline saglik", "kral", "krall", "nice",
+PRAISE = ("iyi oynadin", "iyi oynadın", "iyi oynuyorsun", "well played", "good shot", "helal", "adamsin", "güzel vuruş", "guzel vurus", "eline sağlik", "eline saglik", "kral", "krall", "nice",
           "nice shot", "ns", "wp", "good job", "gj", "красава", "молодец", "хорош")
 THANKS = ("eyvallah", "sağol", "sagol", "tesekkurler", "teşekkürler", "thanks", "thx", "ty", "спасибо")
-FLAME = ("noob", "nub", "trash", "kolsuz", "çöp", "cop", "salak", "aptal", "gerizekali", "uninstall", "ez", "ez noobs",
+FLAME = ("noob", "noobs", "nub", "trash", "kolsuz", "çöp", "cop", "salak", "aptal", "gerizekali", "uninstall", "ez",
+         "ez noobs", "idiot", "idiots", "stupid", "dumb", "loser", "losers", "clown", "garbage", "bad team", "report",
+         "mal", "ezik", "rezil", "beceriksiz", "kötü", "kotu", "дебил", "идиот", "лох",
          "bot", "hileci", "hile", "wallhack", "wh", "elin yok", "aim yok", "нуб", "рак", "бот", "изи")
 TACTICAL = ("rush", "rushing", "push", "rotate", "outside", "lobby", "every round", "ramp", "mid", "short", "long",
             "site", "flash", "smoke", "plant", "defuse", "save", "eco", "bekle", "çikma", "cikma", "gelin", "geliyorlar",
@@ -148,7 +150,7 @@ def template(kind: str, lang: str, **kw) -> str:
 
 def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] = (),
                  sender_is_enemy: Optional[bool] = None, banter_enabled: bool = True,
-                 known: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                 known: Optional[Dict[str, Any]] = None, reply_mode: str = "most") -> Dict[str, Any]:
     """Bir mesaja nasıl cevap verilecek?
 
     channel: "all" (genel/rakip sohbet), "team" (takım sohbeti ya da takım sesi), "discord"
@@ -157,6 +159,8 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
       "template" -> reply hazır
       "banter"   -> AI ile dalaşma cevabı (rakip/bilinmeyen all chat laf atması)
       "ai"       -> AI ile kısa doğal cevap (soru, hitap)
+    reply_mode: "most" (varsayılan) gürültü/taktik/sus dışındaki her mesaja cevap verir;
+                "selective" yalnızca soru, istek, laf atma, selam, övgü ve hitaba.
     """
     known = known or {}
     a = analyze_message(text)
@@ -175,7 +179,9 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
             out.update(mode="template", reply=template("greeting_end" if end else "greeting_start", lang))
         elif mentioned and banter_enabled:
             out["mode"] = "banter" if sender_is_enemy else "ai"
-        return out  # rakiplerin kendi aralarındaki konuşmasına karışma
+        elif reply_mode == "most" and banter_enabled and intent != "tactical_info":
+            out["mode"] = "ai"  # genel sohbete kısa, esprili katılım
+        return out
 
     # takım sohbeti / takım sesi / Discord
     if intent == "tactical_info":
@@ -190,6 +196,8 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
     elif intent == "greeting":
         out.update(mode="template", reply=template("greeting_start", lang))
     elif intent == "question" or mentioned:
+        out["mode"] = "ai"
+    elif reply_mode == "most" and intent == "conversation":
         out["mode"] = "ai"
     return out
 

@@ -123,6 +123,12 @@
                     <label class="check" title="Oyun sesindeki ayak seslerinden yön verir (deneysel)"><input type="checkbox" data-cfg="footstep_detect"> Ayak sesinden düşman (deneysel)</label>
                     <label class="check"><input type="checkbox" data-cfg="enemy_banter_enabled"> Rakip all chat'ine cevap ver</label>
                     <label class="check"><input type="checkbox" data-cfg="kill_taunt_enabled"> Kill sonrası laf sok</label>
+                    <div class="seg-row"><span>Mesajlara cevap</span>
+                        <div class="seg" data-cfg-seg="reply_mode">
+                            <button type="button" data-v="most">Çoğuna</button>
+                            <button type="button" data-v="selective">Seçici</button>
+                        </div>
+                    </div>
                     <div class="seg-row"><span>Sertlik</span>
                         <div class="seg" data-cfg-seg="banter_spice">
                             <button type="button" data-v="soft">Tatlı</button>
@@ -318,6 +324,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=33"></script>
+<script src="/static/app.js?v=34"></script>
 </body>
 </html>

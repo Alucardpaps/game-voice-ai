@@ -15,6 +15,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     # Yerel AI (Ollama / LM Studio, OpenAI uyumlu): ai_provider "local" ya da auto'da son yedek
     "local_ai_url": "http://127.0.0.1:11434/v1",
     "local_ai_model": "",
+    "reply_mode": "most",             # most: gürültü/taktik/sus dışındaki mesajlara cevap · selective: yalnızca soru/istek/laf/selam/övgü
     "local_ai_fallback": False,       # otomatik modda bulut çökerse yerel modele düş (model yüklenir: RAM/ekran kartı)
     "local_ai_keep_alive": 10,        # "Yerel AI" seçiliyken model kaç dakika bellekte kalsın
     "selected_persona": "argo",

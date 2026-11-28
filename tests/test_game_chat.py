@@ -81,6 +81,7 @@ def test_reply_by_type():
     from conversation_analysis import decide_reply
 
     def mode(text, channel="team", **kw):
+        kw.setdefault("reply_mode", "selective")
         d = decide_reply(text, channel=channel, lang="tr", my_names=["testoyuncu"], **kw)
         return d["intent"], d["mode"]
 
@@ -105,3 +106,41 @@ def test_reply_by_type():
     assert "B Site" in d["reply"]
     d = decide_reply("nerede bunlar", channel="team", lang="tr", known={})
     assert "B Site" not in d["reply"] and d["mode"] == "template"
+    # "Çoğuna" modu (varsayılan): genel sohbete ve takım sohbetine de cevap; gürültü/taktik/sus yine sessiz
+    most = lambda t, ch="team": decide_reply(t, channel=ch, lang="en")["mode"]  # noqa: E731
+    assert most("ace failed", "all") == "ai" and most("idiot finans", "all") == "banter"
+    assert most("aynen öyle") == "ai"
+    assert most("\\", "all") == most("stfu", "all") == most("they are rushing lobby") == "none"
+    assert decide_reply("ace failed", channel="all", lang="en", banter_enabled=False)["mode"] == "none"
+
+
+def test_reader_follows_recreated_and_truncated_log(tmp_path, monkeypatch):
+    """CS2 her açılışta console.log'u yeniden oluşturur; okuyucu yeni dosyaya geçmeli, eski satırları atlamalı."""
+    import datetime as dt
+    log = tmp_path / "console.log"
+    log.write_text("\ufeffeski oturum satırı\n" * 50, encoding="utf-8")
+    monkeypatch.setattr(auto_tracker, "find_cs2_console_log", lambda: log)
+    seen = []
+    bot = SimpleNamespace(audio=SimpleNamespace(is_speaking=False), _broadcast=lambda *_: None)
+    t = auto_tracker.AutoGameTracker(bot)
+    t._handle_chat_log_line = seen.append
+    threading.Thread(target=t._chat_log_loop, daemon=True).start()
+    time.sleep(0.5)
+    now = dt.datetime.now()
+    old = (now - dt.timedelta(minutes=10)).strftime("%m/%d %H:%M:%S")
+    new = now.strftime("%m/%d %H:%M:%S")
+    # 1) silinip yeniden oluşturuldu (oyun yeniden açıldı)
+    log.unlink()
+    log.write_text(f"\ufeff{old}  [HERKES] eski: 10 dk önce\n{new}  [HERKES] Kaileena\u200e: ace failed\n", encoding="utf-8")
+    time.sleep(3.0)
+    # 2) yeni satır eklendi
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(f"{new}  [T] mate\u200e: drop atsana\n")
+    time.sleep(1.0)
+    # 3) aynı dosya kesildi (truncate) ve yeniden yazıldı
+    log.write_text(f"{new}  [HERKES] rakip\u200e: idiot\n", encoding="utf-8")
+    time.sleep(3.0)
+    t._stop_event.set()
+    joined = " | ".join(seen)
+    assert "ace failed" in joined and "drop atsana" in joined and "idiot" in joined, seen
+    assert "10 dk önce" not in joined and "eski oturum" not in joined, seen
