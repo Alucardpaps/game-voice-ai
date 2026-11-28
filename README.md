@@ -141,7 +141,7 @@ Oyunda yazışılan herkes ayar klasöründeki `people.json` dosyasına kaydedil
 
 ## Maç özeti
 
-Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. Her biten maç kaydedilir: **📈 Geçmiş** son maçları, ortalama K/D, ADR, kazanma oranını ve son 5 maçın önceki 5'e göre değişimini gösterir. API: `/api/match/summary`, `/api/match/history`.
+Maç bitince (GSI `gameover`) panelde özet kartı: skor, K/A/Ö, ADR, MVP elleri, en iyi el, en uzun seri, en iyi anlar (tek mermi kafa, çoklu kill…), yazılı/sesli iletişim sayıları; övgü tonunda kısa sesli özet. Maç sürerken sohbet başlığındaki **📊 Özet** o ana kadarki durumu gösterir. Maç **her el sonunda** kaydedilir (son 200 maç): oyundan erken çıksan ya da uygulama kapansa bile maç kaybolmaz, yarım kalan maç ⏸ ile işaretlenir ve kazanma oranına sayılmaz. Kayıtta harita, mod, başlangıç tarafı, skor, K/A/Ö, ADR, HS %, MVP, el el akış (taraf, kill, sonuç), takım arkadaşları, maçtaki ⭐ ekip ve yazıştığın oyuncular var. **📈 Geçmiş** son maçları, ortalamayı (K/D, ADR, HS %, kazanma), harita bazında istatistiği, galibiyet/mağlubiyet serisini, en iyi maçı ve son 5 maçın önceki 5'e göre değişimini gösterir. API: `/api/match/summary`, `/api/match/history`.
 
 ## Kalibrasyon kaydı
 

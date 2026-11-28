@@ -20,9 +20,14 @@ class MatchReport:
     def __init__(self) -> None:
         self.start("")
 
-    def start(self, map_name: str) -> None:
+    def start(self, map_name: str, mode: str = "") -> None:
         self.map = map_name
+        self.mode = mode or ""
         self.started = time.time()
+        self.match_id = f"{map_name or 'match'}@{int(self.started)}"
+        self.side = ""                      # başladığımız taraf (T / CT)
+        self.teammates: List[str] = []
+        self.talked_to: List[str] = []
         self.rounds: List[Dict[str, Any]] = []
         self.moments: Counter = Counter()
         self.stats: Dict[str, int] = {}
@@ -37,8 +42,23 @@ class MatchReport:
         if match_stats:
             self.stats = {k: int(match_stats.get(k, 0) or 0) for k in ("kills", "assists", "deaths", "mvps", "score")}
 
-    def on_round(self, kills: int, dmg: int, won: Optional[bool]) -> None:
-        self.rounds.append({"kills": int(kills or 0), "dmg": int(dmg or 0), "won": won})
+    def on_round(self, kills: int, dmg: int, won: Optional[bool], hs: int = 0, side: str = "") -> None:
+        side = (side or "").upper()
+        if side and not self.side:
+            self.side = side
+        self.rounds.append({"kills": int(kills or 0), "dmg": int(dmg or 0), "won": won, "hs": int(hs or 0),
+                            "side": side})
+
+    def note_teammates(self, names: List[str]) -> None:
+        for n in names:
+            n = (n or "").strip()
+            if n and n not in self.teammates and len(self.teammates) < 10:
+                self.teammates.append(n)
+
+    def note_person(self, name: str) -> None:
+        name = (name or "").strip()
+        if name and name not in self.talked_to and len(self.talked_to) < 20:
+            self.talked_to.append(name)
 
     def add_moment(self, kind: Optional[str]) -> None:
         if kind:
@@ -70,6 +90,10 @@ class MatchReport:
         if score_us is not None and score_them is not None:
             result = "win" if score_us > score_them else ("loss" if score_us < score_them else "draw")
         moments = [(_MOMENT_LABELS.get(m, {}).get(lang, m), c) for m, c in self.moments.most_common()]
+        hs = sum(r.get("hs", 0) for r in self.rounds)
+        # el akışı: K=kill sayısı, W/L/-=sonuç, taraf — ör. "T:2W" (kısa, diskte az yer)
+        timeline = [f"{r.get('side') or '?'}:{r['kills']}{'W' if r['won'] else ('L' if r['won'] is False else '-')}"
+                    for r in self.rounds]
         data = {
             "map": map_label or self.map, "score_us": score_us, "score_them": score_them, "result": result,
             "kills": k, "assists": a, "deaths": d, "kd": round(k / max(1, d), 2), "adr": adr, "rounds": n,
@@ -77,6 +101,10 @@ class MatchReport:
             "chat_in": self.chat_in, "chat_replied": self.chat_replied,
             "voice_in": self.voice_in, "voice_replied": self.voice_replied,
             "minutes": round((time.time() - self.started) / 60),
+            "map_id": self.map, "mode": self.mode, "side": self.side, "hs": hs,
+            "hs_pct": round(100 * hs / k) if k else None, "mvps": self.stats.get("mvps", 0),
+            "score": self.stats.get("score", 0), "rounds_won": sum(1 for r in self.rounds if r["won"]),
+            "teammates": list(self.teammates), "talked_to": list(self.talked_to), "timeline": timeline,
         }
         data["text"] = self._text(data, lang)
         data["spoken"] = self._spoken(data, lang)

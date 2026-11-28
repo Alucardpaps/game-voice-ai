@@ -69,3 +69,26 @@ def test_gameover_publishes_summary(monkeypatch, tmp_path):
     d = summaries[0]["summary"]
     assert d["kills"] == 1 and d["rounds"] == 1 and ("tek mermi kafa", 1) in d["moments"]
     assert any(e.get("type") == "match_summary" for e in events if isinstance(e, dict))
+
+
+def test_history_checkpoint_then_finish(tmp_path):
+    import match_history
+    r = MatchReport()
+    r.start("de_inferno", "competitive")
+    r.on_round(2, 180, True, hs=1, side="T")
+    r.note_stats({"kills": 2, "assists": 0, "deaths": 0})
+    r.note_teammates(["Mert", "Ali"])
+    match_history.save(r.build("tr", 1, 0, "Inferno"), match_id=r.match_id, status="incomplete")
+    r.on_round(0, 20, False, side="T")
+    r.note_stats({"kills": 2, "assists": 1, "deaths": 1})
+    match_history.save(r.build("tr", 1, 1, "Inferno"), match_id=r.match_id, status="incomplete")
+    items = match_history.load()
+    assert len(items) == 1 and items[0]["rounds"] == 2 and items[0]["result"] is None   # tek kayıt, güncellendi
+    assert items[0]["side"] == "T" and items[0]["timeline"] == ["T:2W", "T:0L"] and items[0]["hs_pct"] == 50
+    assert "⏸" in match_history.text("tr")                                               # yarım maç işaretli
+    match_history.save(r.build("tr", 13, 7, "Inferno"), match_id=r.match_id, status="finished")
+    items = match_history.load()
+    assert len(items) == 1 and items[0]["status"] == "finished" and items[0]["result"] == "win"
+    assert items[0]["teammates"] == ["Mert", "Ali"]
+    s = match_history.stats()
+    assert s["by_map"]["Inferno"]["winrate"] == 100 and s["overall"]["hs_pct"] == 50

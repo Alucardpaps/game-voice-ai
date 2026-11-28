@@ -1150,6 +1150,7 @@ class AutoGameTracker:
             self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
         calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
         self.match_report.note_chat(replied=pre["mode"] != "none")
+        self.match_report.note_person(clean_sender)
         if not is_enemy_or_all and pre["intent"] == "frustration":
             self._note_team_mood()
         is_enemy_known = self._sender_is_enemy(clean_sender)
@@ -1672,7 +1673,7 @@ class AutoGameTracker:
             self._greeted_maps.add(map_name)
             self.rivals.reset()  # yeni maç: eski dalaşma hafızası silinir
             self._match_rounds = self._match_dmg = self._round_dmg = 0
-            self.match_report.start(map_name)
+            self.match_report.start(map_name, self.game_mode)
             people.start_match(map_name)
             self._kill_streak_rounds = 0
             self._form_summary_round = 0
@@ -1763,7 +1764,8 @@ class AutoGameTracker:
         # El bittiğinde (phase -> over) maç istatistiğine ekle (round sayacının ne zaman arttığından bağımsız)
         if round_phase == "over" and last_phase != "over":
             won_r = (win_team.lower() == my_team.lower()) if (win_team and my_team) else None
-            self.match_report.on_round(round_kills, self._round_dmg, won_r)
+            self.match_report.on_round(round_kills, self._round_dmg, won_r, hs=round_killhs, side=my_team)
+            self._checkpoint_match(lang, map_name)  # her el sonu kaydet: erken çıkışta da maç kaybolmaz
             self._match_rounds += 1
             self._match_dmg += self._round_dmg
             self._kill_streak_rounds = self._kill_streak_rounds + 1 if round_kills > 0 else 0
@@ -2110,8 +2112,10 @@ class AutoGameTracker:
             self._last_mate_hs[spectated_steamid] = (player_obj.get("state", {}) or {}).get("round_killhs", 0) or 0
         self.last_allplayers = {sid: dict(p) for sid, p in allplayers.items()}
         if self.my_team and allplayers and people.match_id:  # aynı takımdakiler -> ekip arkadaşı adayı
-            people.note_teammates([p.get("name", "") for sid, p in allplayers.items()
-                                   if p.get("team") == self.my_team and sid != my_steamid])
+            mates = [p.get("name", "") for sid, p in allplayers.items()
+                     if p.get("team") == self.my_team and sid != my_steamid]
+            people.note_teammates(mates)
+            self.match_report.note_teammates(mates)
         self.last_gsi_state.update(snapshot)
         if my_info or (is_local_player and not p_obj_spectarget):
             self.match_report.note_stats(my_info.get("match_stats") if my_info else player_obj.get("match_stats", {}))
@@ -2182,6 +2186,26 @@ class AutoGameTracker:
         if self.loop:
             asyncio.run_coroutine_threadsafe(self._emit(line, "MORAL", type_chat=True, speak=True), self.loop)
 
+    def _save_history(self, data: Dict[str, Any], status: str) -> None:
+        try:
+            import match_history
+            names = list(dict.fromkeys((data.get("teammates") or []) + (data.get("talked_to") or [])))
+            data["friends"] = [n for n in names if people.is_friend(n)]
+            match_history.save(data, match_id=self.match_report.match_id, status=status)
+        except Exception as e:
+            print(f"[!] Maç geçmişi kaydedilemedi: {e}")
+
+    def _checkpoint_match(self, lang: str, map_name: str) -> None:
+        """Maç sürerken el sonu ara kayıt (status=incomplete). Maç bitince 'finished' ile üzerine yazılır."""
+        if self.match_report.done:
+            return
+        try:
+            data = self.match_report.build(lang, self.score_us, self.score_them, cs2_context.map_display(map_name))
+        except Exception as e:
+            print(f"[!] Ara maç kaydı oluşturulamadı: {e}")
+            return
+        self._save_history(data, "incomplete")
+
     async def _publish_match_summary(self, lang: str, map_name: str) -> None:
         """Maç bitince panele özet kartı ve kısa sesli özet (övgü tonunda)."""
         try:
@@ -2190,11 +2214,7 @@ class AutoGameTracker:
             print(f"[!] Maç özeti oluşturulamadı: {e}")
             return
         self.last_match_summary = data
-        try:
-            import match_history
-            match_history.save(data)
-        except Exception as e:
-            print(f"[!] Maç geçmişi kaydedilemedi: {e}")
+        self._save_history(data, "finished")
         print("[*] " + data["text"].replace("\n", " | "))
         self.bot.append_history({"user": "", "source": "summary", "bot": data["text"], "summary": data,
                                  "time": time.strftime("%H:%M:%S")})
