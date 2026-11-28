@@ -436,6 +436,7 @@ async function loadConfig() {
     set("setting-ai-provider", cfg.ai_provider || "auto");
     set("setting-local-url", cfg.local_ai_url || "http://127.0.0.1:11434/v1");
     set("setting-local-fallback", cfg.local_ai_fallback ? "true" : "false");
+    set("setting-local-device", cfg.local_ai_device || "gpu");
     loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
@@ -493,6 +494,7 @@ async function saveSettings() {
         local_ai_url: v("setting-local-url").trim(),
         local_ai_model: v("setting-local-model"),
         local_ai_fallback: v("setting-local-fallback") === "true",
+        local_ai_device: v("setting-local-device"),
         custom_persona_prompt: v("setting-custom-prompt").trim(),
         player_name: v("setting-player-name").trim(),
         tts_voice: v("setting-voice"),

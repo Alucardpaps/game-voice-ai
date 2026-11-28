@@ -513,6 +513,23 @@ def _ollama_root(cfg) -> str:
     return root[:-3] if root.endswith("/v1") else root
 
 
+def ollama_options(cfg, max_tokens: int = 64) -> Dict:
+    """Oyunla birlikte çalışırken donmayı azaltan Ollama seçenekleri.
+
+    local_ai_device: "cpu" -> model ekran kartına hiç yüklenmez (oyunla ekran kartı/bellek için
+    yarışmaz), iş parçacığı sayısı sınırlanır ki oyuna çekirdek kalsın. "gpu" -> en hızlı, ama oyun
+    açıkken ekran kartı belleğini paylaşır.
+    """
+    import os as _os
+    opts: Dict = {"num_ctx": int(cfg.get("local_ai_ctx", 2048) or 2048), "num_predict": int(max_tokens),
+                  "temperature": 0.85}
+    if (cfg.get("local_ai_device") or "gpu").lower() == "cpu":
+        opts["num_gpu"] = 0
+        cores = _os.cpu_count() or 8
+        opts["num_thread"] = int(cfg.get("local_ai_threads") or max(2, min(6, cores // 4)))
+    return opts
+
+
 def unload_local_model(cfg=None) -> None:
     """Modeli Ollama belleğinden hemen çıkarır (RAM/ekran kartı belleği boşalır). Ollama değilse geçer."""
     import requests
@@ -547,7 +564,8 @@ def start_local_warmer(every: float = 60.0) -> None:
                 is_local = bool(model) and (cfg.get("ai_provider") or "auto").lower() == "local"
                 if is_local and model != last_model:
                     keep = f"{int(cfg.get('local_ai_keep_alive', 10) or 10)}m"
-                    requests.post(_ollama_root(cfg) + "/api/generate", json={"model": model, "keep_alive": keep}, timeout=120)
+                    requests.post(_ollama_root(cfg) + "/api/generate",
+                                  json={"model": model, "keep_alive": keep, "options": ollama_options(cfg, 1)}, timeout=120)
                 elif was_local and not is_local:
                     unload_local_model({**cfg, "local_ai_model": last_model})  # "Yerel AI"dan çıkıldı: belleği boşalt
                 was_local, last_model = is_local, (model if is_local else "")
@@ -645,25 +663,49 @@ class AIBrain:
         return "offline"
 
     def _local_complete_sync(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
-        """Yerel AI (Ollama / LM Studio — OpenAI uyumlu /v1 arayüzü). İnternet ve anahtar gerekmez."""
+        """Yerel AI. Ollama ise kendi /api/chat arayüzü (ekran kartı/işlemci, bağlam, iş parçacığı seçenekleri
+        geçirilebiliyor); değilse OpenAI uyumlu /v1 (LM Studio vb.). İnternet ve anahtar gerekmez."""
         from openai import OpenAI
         lc = self._local_cfg()
         if not lc["model"]:
             raise RuntimeError("Yerel AI modeli seçilmedi (Ayarlar → Yerel model)")
+        messages = [{"role": "system", "content": system_prompt}]
+        if use_history:
+            for msg in self.history[-4:]:
+                messages.append({"role": "assistant" if msg["role"] == "model" else "user", "content": msg["parts"][0]})
+        messages.append({"role": "user", "content": user_prompt})
+        cfg = load_config()
+        if self._is_ollama(lc["url"]):
+            import requests
+            r = requests.post(_ollama_root(cfg) + "/api/chat", timeout=120, json={
+                "model": lc["model"], "messages": messages, "stream": False,
+                "keep_alive": f"{int(cfg.get('local_ai_keep_alive', 10) or 10)}m",
+                "options": ollama_options(cfg, max(32, max_tokens)),
+            })
+            r.raise_for_status()
+            return ((r.json().get("message") or {}).get("content") or "").strip()
         if getattr(self, "_local_client_url", None) != lc["url"]:
             # İlk istekte model belleğe yüklenir (birkaç sn); sonrası hızlı
             # İlk yüklemede model diskten belleğe alınır (12B: ~50 sn); oyun içi cevapların kendi 7 sn sınırı var
             self._local_client = OpenAI(api_key="local", base_url=lc["url"], timeout=120.0, max_retries=0)
             self._local_client_url = lc["url"]
-        messages = [{"role": "system", "content": system_prompt}]
-        if use_history:
-            for msg in self.history[-6:]:
-                messages.append({"role": "assistant" if msg["role"] == "model" else "user", "content": msg["parts"][0]})
-        messages.append({"role": "user", "content": user_prompt})
         resp = self._local_client.chat.completions.create(
             model=lc["model"], messages=messages, temperature=0.85, max_tokens=max(48, max_tokens),
         )
         return (resp.choices[0].message.content or "").strip()
+
+    def _is_ollama(self, url: str) -> bool:
+        """Sunucu Ollama mı? (bir kez sorulur, sonuç adrese göre saklanır)"""
+        cache = getattr(self, "_ollama_cache", {})
+        if url not in cache:
+            import requests
+            root = url[:-3] if url.endswith("/v1") else url
+            try:
+                cache[url] = requests.get(root + "/api/version", timeout=2).ok
+            except Exception:
+                cache[url] = False
+            self._ollama_cache = cache
+        return cache[url]
 
     def get_system_instruction(self, persona: Optional[str] = None) -> str:
         config = load_config()

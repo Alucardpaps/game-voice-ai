@@ -18,6 +18,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "reply_mode": "most",             # most: gürültü/taktik/sus dışındaki mesajlara cevap · selective: yalnızca soru/istek/laf/selam/övgü
     "local_ai_fallback": False,       # otomatik modda bulut çökerse yerel modele düş (model yüklenir: RAM/ekran kartı)
     "local_ai_keep_alive": 10,        # "Yerel AI" seçiliyken model kaç dakika bellekte kalsın
+    "local_ai_device": "gpu",         # gpu: hafif modelle ~0,3 sn (önerilen) · cpu: ekran kartını hiç kullanmaz ama ~10 sn
+    "local_ai_ctx": 2048,             # bağlam (küçük = az bellek)
+    "local_ai_threads": 0,            # işlemcide kaç iş parçacığı (0 = otomatik, oyuna çekirdek bırakır)
     "selected_persona": "argo",
     "player_name": "",                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",

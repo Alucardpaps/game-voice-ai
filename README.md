@@ -167,7 +167,7 @@ Oyunu **borderless windowed** çalıştırın; tam ekran HUD'u ve çarkı keser.
 
 Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini anahtarı gerekmez.
 
-1. [Ollama](https://ollama.com) kurun ve bir model indirin, ör. `ollama pull gemma3:12b` (≈8 GB; 8–12 GB ekran kartı belleği önerilir, daha hafifi `gemma3:4b`).
+1. [Ollama](https://ollama.com) kurun ve bir model indirin. Oyunla birlikte: `ollama pull gemma3:4b` (≈3,3 GB, cevap ~0,3 sn). `gemma3:12b` daha iyi yazar ama ≈8 GB ekran kartı belleği kaplar; 12 GB kartta CS2 ile birlikte belleği doldurup oyunu dondurur.
 2. **⚙️ Ayarlar** → Sağlayıcı: **Yerel AI** → Yerel model: listeden seçin → **Kaydet** → **🔌 Bağlantıyı test et**.
 
 - Yerel model yalnızca Sağlayıcı **Yerel AI** iken kullanılır. **Otomatik** modda bulut AI hata verince yerel modele düşmek isterseniz Ayarlar'da **Otomatikte yerele düş**'ü açın (kapalı önerilir: model yüklenince 12B için ~8 GB ekran kartı + RAM kullanılır, oyunda kasma yapabilir).

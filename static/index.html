@@ -227,6 +227,12 @@
                 <label class="field"><span>Yerel model <button type="button" class="link-btn" id="btn-local-refresh">yenile</button></span>
                     <select id="setting-local-model"><option value="">— seçilmedi —</option></select>
                     <small id="local-model-hint">Yalnızca Sağlayıcı "Yerel AI" iken kullanılır.</small></label>
+                <label class="field"><span>Yerel AI nerede çalışsın</span>
+                    <select id="setting-local-device">
+                        <option value="gpu">Ekran kartı (önerilen: hafif modelle ~0,3 sn)</option>
+                        <option value="cpu">İşlemci (ekran kartını kullanmaz ama çok yavaş, ~10 sn)</option>
+                    </select>
+                    <small>Oyunla birlikte hafif model kullanın (gemma3:4b ~3 GB). 12B gibi büyük modeller ekran kartı belleğini doldurup oyunu dondurur.</small></label>
                 <label class="field"><span>Otomatikte yerele düş</span>
                     <select id="setting-local-fallback"><option value="false">Kapalı (önerilen)</option><option value="true">Açık</option></select>
                     <small>Açıkken bulut AI hata verince yerel model yüklenir: 12B model ~8 GB ekran kartı + RAM kullanır, oyunda kasma yapabilir.</small></label>
@@ -324,6 +330,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=34"></script>
+<script src="/static/app.js?v=35"></script>
 </body>
 </html>
