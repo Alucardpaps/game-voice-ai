@@ -631,7 +631,8 @@ class AIBrain:
             raise RuntimeError("Yerel AI modeli seçilmedi (Ayarlar → Yerel model)")
         if getattr(self, "_local_client_url", None) != lc["url"]:
             # İlk istekte model belleğe yüklenir (birkaç sn); sonrası hızlı
-            self._local_client = OpenAI(api_key="local", base_url=lc["url"], timeout=45.0, max_retries=0)
+            # İlk yüklemede model diskten belleğe alınır (12B: ~50 sn); oyun içi cevapların kendi 7 sn sınırı var
+            self._local_client = OpenAI(api_key="local", base_url=lc["url"], timeout=120.0, max_retries=0)
             self._local_client_url = lc["url"]
         messages = [{"role": "system", "content": system_prompt}]
         if use_history:
