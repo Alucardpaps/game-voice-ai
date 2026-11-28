@@ -1890,7 +1890,7 @@ class AutoGameTracker:
             event_text = pick_event_phrase(CLUTCH_POOL, lang, name=clutch_player)
             action_type = "CLUTCH"
         # OLAY 5: EL BAŞI İNFOSU (Rekabetçi & Premier Uyumlu Ekonomi, Pistol, Force, Buy ve Harita Taktikleri)
-        elif (round_phase == "freezetime" or (round_phase == "live" and last_phase == "freezetime")) and self._round_start_announced_round != round_num and cooled and mprof["round_start"]:
+        elif (round_phase == "freezetime" or (round_phase == "live" and last_phase == "freezetime")) and self._round_start_announced_round != round_num and cooled and mprof["round_start"] and config.get("round_start_money", False):
             self._round_start_announced_round = round_num
             if teammates:
                 avg_m = (total_team_money + my_money) / (len(teammates) + 1)

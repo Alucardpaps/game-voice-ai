@@ -470,7 +470,7 @@ async function loadConfig() {
 
     document.querySelectorAll("#banter-strip [data-cfg]").forEach((inp) => {
         const v = cfg[inp.dataset.cfg];
-        inp.checked = v === undefined ? true : !!v;
+        inp.checked = v === undefined ? inp.dataset.default !== "off" : !!v;
     });
     document.querySelectorAll("#banter-strip [data-cfg-seg]").forEach((seg) => {
         const key = seg.dataset.cfgSeg;

@@ -68,6 +68,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "output_mode": "smart",           # smart: info yazılır, tepki söylenir (ikisi birden değil) | both
     "tts_prewarm": True,              # hazır cümleleri önceden seslendir (gecikmesiz)
     "enemy_banter_enabled": True,     # karşı takım / all chat ile dalaşma
+    "round_start_money": False,       # her el başı para/ekonomi infosu (panelden açılır)
     "kill_taunt_enabled": True,       # kill sonrası all chat'e laf sokma (sıklık oyun moduna göre)
     "banter_spice": "normal",         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
     "coach_hints_enabled": True,

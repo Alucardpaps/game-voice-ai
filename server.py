@@ -69,6 +69,7 @@ class ConfigModel(BaseModel):
     hud_click_through: Optional[bool] = None
     enemy_banter_enabled: Optional[bool] = None
     kill_taunt_enabled: Optional[bool] = None
+    round_start_money: Optional[bool] = None
     banter_spice: Optional[str] = None
     info_noise: Optional[str] = None
     radar_auto_callouts: Optional[bool] = None
