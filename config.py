@@ -63,6 +63,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "banter_spice": "normal",         # soft | normal | spicy — dalaşma sertliği (ırk/aile vb. her zaman yasak)
     "coach_hints_enabled": True,
     # Ton başlıkları: "auto" = ana cevap tarzını izler; sert | argo | esprili | ciddi | koc | robot | sade
+    "calibration_record": False,      # 🧪 maç boyunca ölçüm kaydı (calibration/*.jsonl)
     "tone_chat": "auto",
     "tone_info": "auto",
     "tone_praise": "auto",

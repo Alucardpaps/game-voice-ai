@@ -70,6 +70,7 @@ class ConfigModel(BaseModel):
     footstep_detect: Optional[bool] = None
     team_voice_listen: Optional[bool] = None
     player_name: Optional[str] = None
+    calibration_record: Optional[bool] = None
     tone_chat: Optional[str] = None
     tone_info: Optional[str] = None
     tone_praise: Optional[str] = None
@@ -166,6 +167,12 @@ async def update_config(model: ConfigModel):
 async def ai_test():
     res = await bot_service.brain.test_connection()
     return {"status": "success" if res.get("ok") else "error", **res}
+
+@app.get("/api/calibration")
+async def api_calibration():
+    """Kalibrasyon kaydı durumu ve son kaydın özeti (eşik ayarı için)."""
+    from calibration import recorder, summarize
+    return {"status": recorder.status(), "summary": summarize()}
 
 @app.get("/api/tones")
 async def api_tones():

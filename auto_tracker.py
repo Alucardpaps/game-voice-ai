@@ -7,6 +7,7 @@ import threading
 import urllib.parse
 from conversation_analysis import decide_reply
 import tone as tone_mod
+from calibration import recorder as calib
 from typing import Optional, Dict, Any, List, Set
 import numpy as np
 import sounddevice as sd
@@ -404,6 +405,11 @@ class AutoGameTracker:
                 )
                 if res.get("ok") and not res.get("noisy"):
                     # Ham noktalar -> kareler arası takip -> yalnızca doğrulanmış, bölgesi sabit düşmanlar
+                    if res.get("enemies"):
+                        calib.log("radar", map=self.last_gsi_state.get("map", ""), radar_px=res.get("radar_px"),
+                                  units_per_px=res.get("units_per_px"), my_pos=self.my_last_position, my_fwd=self.my_forward,
+                                  enemies=[{k: e.get(k) for k in ("dist_units", "dist_label", "dir", "loc_en", "world", "px", "area")}
+                                           for e in res["enemies"]])
                     tracks = self._radar_tracker.update(res.get("enemies", []), now)
                     enemies = [self._track_view(t, lang) for t in tracks]
                     self.radar_enemies = enemies
@@ -598,10 +604,12 @@ class AutoGameTracker:
         if self.bot.audio.is_speaking or now - self._team_voice_last_reply < float(cfg.get("team_voice_cooldown", 6.0)):
             # Cevap vermesek de duyulanı panele yaz (konuşma kaçmasın)
             self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
+            calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text, intent="", replied=False)
             return
         lock = getattr(self.bot, "_job_lock", None)
         if lock is not None and lock.locked():
             self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
+            calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text, intent="", replied=False)
             return
         self._team_voice_last_reply = now
         self.bot.last_heard_text = text
@@ -613,6 +621,9 @@ class AutoGameTracker:
             reply = ""
         status["last_reply"] = reply
         print(f"[Ses: {src}] '{text}' -> '{reply}'")
+        from conversation_analysis import analyze_message
+        calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
+                  intent=analyze_message(text)["intent"], replied=bool(reply))
         self.bot.append_history({
             "user": text, "source": source_tag, "bot": reply, "incoming_text": text, "time": time.strftime("%H:%M:%S"),
             "audio_url": f"/api/tts?text={urllib.parse.quote(reply)}" if reply else None,
@@ -892,6 +903,7 @@ class AutoGameTracker:
         # TEK KANAL: info -> yazı, tepki/espri -> ses. Aynı cümle hem yazılıp hem söylenmez
         # ("both" modu config.output_mode ile geri açılabilir).
         do_type, do_speak = self.bot.deliver_mode("info" if type_chat else "talk")
+        calib.log("emit", label=label, text=text, type_chat=type_chat, speak=speak)
         if load_config().get("output_mode", "smart") == "both":
             do_type, do_speak = type_chat and self.bot.text_enabled, speak and self.bot.voice_enabled
         elif type_chat and not speak and not self.bot.text_enabled:
@@ -1090,6 +1102,7 @@ class AutoGameTracker:
                            my_names=list(known_self | {my_name_lower}), banter_enabled=banter_ok)
         if pre["intent"] == "quiet_request" and not is_enemy_or_all:
             self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
+        calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
         if pre["mode"] == "none":
             print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
             return
@@ -1189,6 +1202,7 @@ class AutoGameTracker:
                 self.bot.append_history(item)
                 if self.bot.text_enabled:
                     self.bot.type_in_game_chat(reply, team_only=False)
+                calib.log("emit", label="CHAT_REPLY_ALL", text=reply, type_chat=True, speak=False)
             else:
                 # TAKIM İÇİ CHAT: Hem takıma say_team yaz hem de sanal mikrofondan seslendir
                 item = {"user": "", "sender": sender, "source": "teamchat", "bot": reply,
@@ -1496,6 +1510,10 @@ class AutoGameTracker:
                         if e_callout:
                             self.last_gsi_enemy_loc = e_callout
                             self.last_gsi_enemy_time = now
+
+        truth = [{"pos": e["position"], "hp": e["hp"]} for e in enemies if e.get("position") and e.get("hp", 0) > 0]
+        if truth:
+            calib.log("gsi_enemies", map=map_name, my_pos=player_pos, my_fwd=p_forward, enemies=truth)
 
         # 3. İZLENEN KİŞİYİ AYIKLA (YALNIZCA TAKIM ARKADAŞI İZLENDİĞİNDE)
         is_spectating = False
