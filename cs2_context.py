@@ -338,6 +338,90 @@ MAP_PROFILES: Dict[str, Dict[str, Any]] = {
             "en": ["{name} jumping off the building isn't a strat.", "{name} scared of heights?"],
         },
     },
+    "mills": {
+        "name": "Mills",
+        "flavor": {"tr": "Mid, Meydan, Şarap mahzeni, Kanal, A Main, B Alley", "en": "Mid, Square, Wine cellar, Canal, A Main, B Alley"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: CT ve Mid tarafından eş zamanlı girin.", "en": "Bomb A: hit from CT and Mid together."},
+            "B": {"tr": "Bomba B'de: Şehir tarafından flashlayıp birlikte girin.", "en": "Bomb B: flash from Town and retake together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Mid geçişini çapraz tutun.", "en": "Planted A: crossfire Main and Mid rotate."},
+            "B": {"tr": "B'de kuruldu: Alley ve kapıları çapraz alın.", "en": "Planted B: crossfire Alley and doors."},
+        },
+        "taunts": {
+            "tr": ["{name} değirmen taşının altında kaldın.", "{name} sokaklarda kayboldun galiba."],
+            "en": ["{name} got ground up in Mills.", "{name} lost in the alleys again."],
+        },
+    },
+    "thera": {
+        "name": "Thera",
+        "flavor": {"tr": "Mid, B Stairs, Cliff, A Main, Fountain", "en": "Mid, B Stairs, Cliff, A Main, Fountain"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Mid ve CT kapısından birlikte dönün.", "en": "Bomb A: rotate from Mid and CT together."},
+            "B": {"tr": "Bomba B'de: Merdiven ve CT'den çapraz girin.", "en": "Bomb B: hit from Stairs and CT together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Mid açısını tutun.", "en": "Planted A: hold Main and Mid angles."},
+            "B": {"tr": "B'de kuruldu: Stairs ve Fountain'dan çapraz alın.", "en": "Planted B: crossfire Stairs and Fountain."},
+        },
+        "taunts": {
+            "tr": ["{name} Santorini tatili bitti, maça dön.", "{name} manzaraya bakarken vuruldun."],
+            "en": ["{name} Santorini vacation's over, play the game.", "{name} died admiring the view."],
+        },
+    },
+    "basalt": {
+        "name": "Basalt",
+        "flavor": {"tr": "Mid, Köprü, Tüneller, A Main, B Site", "en": "Mid, Bridge, Tunnels, A Main, B Site"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Köprü ve CT'den birlikte girin.", "en": "Bomb A: retake from Bridge and CT."},
+            "B": {"tr": "Bomba B'de: Tünel ve CT'yi keserek girin.", "en": "Bomb B: cut Tunnels and retake from CT."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: A Main ve Köprüden tutun.", "en": "Planted A: hold A Main and Bridge."},
+            "B": {"tr": "B'de kuruldu: Tünel ve site içinden çapraz alın.", "en": "Planted B: crossfire Tunnels and site."},
+        },
+        "taunts": {
+            "tr": ["{name} buz tutmuşsun, biraz ısın.", "{name} kayalıklarda takılı kaldın."],
+            "en": ["{name} frozen solid out there.", "{name} stuck on the rocks."],
+        },
+    },
+    "edin": {
+        "name": "Edin",
+        "flavor": {"tr": "Mid, Pub, Tram, A Main, B Halls", "en": "Mid, Pub, Tram, A Main, B Halls"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Mid ve CT'den birlikte dönün.", "en": "Bomb A: retake from Mid and CT."},
+            "B": {"tr": "Bomba B'de: Tram ve CT'den aynı anda girin.", "en": "Bomb B: hit from Tram and CT together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Pub'dan çapraz tutun.", "en": "Planted A: crossfire Main and Pub."},
+            "B": {"tr": "B'de kuruldu: B Halls ve Tram'i kapatın.", "en": "Planted B: lock down B Halls and Tram."},
+        },
+        "taunts": {
+            "tr": ["{name} Pub'da çay molası bitti.", "{name} tramvayı yine kaçırdın."],
+            "en": ["{name} break time at the Pub is over.", "{name} missed the tram again."],
+        },
+    },
+    "office": {
+        "name": "Office",
+        "flavor": {"tr": "Kağıt odası, Uzun koridor, Konferans, Garaj, Mutfak", "en": "Paper, Long hall, Conference, Garage, Kitchen"},
+        "retake": {},
+        "postplant": {},
+        "taunts": {
+            "tr": ["{name} mesai bitti, ofisten çık artık.", "{name} fotokopi makinesinin başında uyudun."],
+            "en": ["{name} shift's over, clock out.", "{name} asleep at the copy machine."],
+        },
+    },
+    "italy": {
+        "name": "Italy",
+        "flavor": {"tr": "Pazar, Apartman, Şarap mahzeni, Köprü, Uzun", "en": "Market, Apartments, Cellar, Bridge, Long"},
+        "retake": {},
+        "postplant": {},
+        "taunts": {
+            "tr": ["{name} pazarda tavukları kovalarken vuruldun.", "{name} İtalya turu erken bitti."],
+            "en": ["{name} got caught chasing chickens at Market.", "{name} Italy trip ended early."],
+        },
+    },
 }
 
 

@@ -125,11 +125,29 @@ class HotkeyListener:
         except Exception as e:
             print(f"[!] Mouse listener başlatılamadı: {e}")
 
-        # 8. Action Wheel (Alt+Z ile Eylem Çarkı Aç/Kapa)
-        self.wheel_hotkey = config.get("action_wheel_hotkey", "alt+z").lower()
-        if self.wheel_hotkey:
+        # 8. Action Wheel (Varsayılan F2 - NVIDIA Alt+Z ile çakışmaz, ayarlardan değişebilir)
+        self.wheel_hotkey = str(config.get("action_wheel_hotkey", "f2") or "").strip().lower()
+        if self.wheel_hotkey and self.wheel_hotkey not in ("none", "kapali"):
             try:
-                keyboard.add_hotkey(self.wheel_hotkey, self._handle_action_wheel, suppress=False)
+                if self.wheel_hotkey in ("mouse4", "x"):
+                    import mouse
+                    mouse.on_button(self._handle_action_wheel, buttons=("x",), types=("down",))
+                elif self.wheel_hotkey in ("mouse5", "x2"):
+                    import mouse
+                    mouse.on_button(self._handle_action_wheel, buttons=("x2",), types=("down",))
+                elif "+" not in self.wheel_hotkey:
+                    # Tek tuşlarda (ör. F2) CS2'de Shift/Ctrl basılıyken de çalışması için on_press_key kullan
+                    def _on_single_wheel_key(e):
+                        try:
+                            if keyboard.is_pressed("alt") or keyboard.is_pressed("windows"):
+                                return
+                        except Exception:
+                            pass
+                        self._handle_action_wheel()
+
+                    keyboard.on_press_key(self.wheel_hotkey, _on_single_wheel_key, suppress=False)
+                else:
+                    keyboard.add_hotkey(self.wheel_hotkey, self._handle_action_wheel, suppress=False)
                 print(f"[*] Action Wheel Kısayolu: [{self.wheel_hotkey.upper()}]")
             except Exception as e:
                 print(f"[!] Action wheel hotkey hook error: {e}")
@@ -137,12 +155,20 @@ class HotkeyListener:
         print(f"[*] Global Ses Kısayolu Aktif: [{self.current_hotkey.upper()}] (Mod: {self.mode})")
 
     def _handle_action_wheel(self):
-        """Alt+Z tuşuna basıldığında ekranda dairesel Action Wheel penceresini açar/kapatır."""
-        try:
-            from action_wheel_bridge import action_wheel_bridge
-            action_wheel_bridge.toggle()
-        except Exception as e:
-            print(f"[!] Action wheel toggle error: {e}")
+        """Kısayola basıldığında arka planda dairesel Action Wheel penceresini açar/kapatır."""
+        now = time.time()
+        if now - getattr(self, "_last_wheel_time", 0.0) < 0.35:
+            return
+        self._last_wheel_time = now
+
+        def _toggle():
+            try:
+                from action_wheel_bridge import action_wheel_bridge
+                action_wheel_bridge.toggle()
+            except Exception as e:
+                print(f"[!] Action wheel toggle error: {e}")
+
+        threading.Thread(target=_toggle, daemon=True).start()
 
     def _handle_voice_toggle(self, event):
         """F6 tuşuna basıldığında sesli TTS konuşmasını açar veya kapatır."""

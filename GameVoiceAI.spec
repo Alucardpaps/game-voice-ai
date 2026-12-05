@@ -5,6 +5,8 @@ from PyInstaller.utils.hooks import collect_all
 root = Path(SPECPATH)
 
 extra_datas = [(str(root / 'static'), 'static')]
+if (root / 'meme_sounds').exists():
+    extra_datas.append((str(root / 'meme_sounds'), 'meme_sounds'))
 extra_binaries = []
 extra_hidden = []
 for pkg in ('sounddevice', 'numpy', 'webview', 'pythonnet', 'edge_tts', 'comtypes', 'pyaudiowpatch'):
@@ -77,6 +79,8 @@ a = Analysis(
         'calibration',
         'match_summary',
         'people_memory',
+        'personas',
+        'meme_audio',
         'voice_commands',
         'match_history',
         'presets',

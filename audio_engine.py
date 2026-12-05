@@ -80,6 +80,14 @@ PERSONA_VOICE_MAP = {
     },
 }
 
+try:
+    from personas import EXTENDED_PERSONAS as _EXT_PERSONAS
+    for _pid, _pspec in _EXT_PERSONAS.items():
+        if _pspec.get("voice"):
+            PERSONA_VOICE_MAP[_pid] = _pspec["voice"]
+except Exception:
+    _EXT_PERSONAS = {}
+
 
 # ---------------------------------------------------------------------------
 # TTS ÖNBELLEĞİ — seslendirilen her cümle diske yazılır; tekrarında internet
@@ -919,7 +927,8 @@ class AudioEngine:
             self.last_used_pitch = picked_pitch
             return engine, picked_voice, lang, picked_rate, picked_pitch
 
-        if voice.lower() == "persona":
+        # Cinsiyet/karakter/meme temalarında varsayılan ses yerine temanın kendi ses profilini kullan
+        if voice.lower() == "persona" or (persona in _EXT_PERSONAS and voice.lower() in ("persona", "auto", "tr-tr-ahmetneural")):
             p_map = PERSONA_VOICE_MAP.get(persona, PERSONA_VOICE_MAP["troll"])
             picked_voice, picked_rate, picked_pitch = p_map.get(lang, p_map["tr"])
             self.last_used_voice = picked_voice
@@ -927,10 +936,14 @@ class AudioEngine:
             self.last_used_pitch = picked_pitch
             return engine, picked_voice, lang, picked_rate, picked_pitch
 
-        # İngilizce'de eski robotik sesler veya Türkçe/Rusça sabit ses -> doğal İngilizce sese geç
+        # Dile uyumsuz eski sabit sesleri otomatik uyumlu sese çevir
         if lang == "en" and (voice.startswith(("tr-TR-", "ru-RU-")) or voice in (
                 "en-US-ChristopherNeural", "en-US-GuyNeural", "en-US-EricNeural", "en-US-JennyNeural")):
             voice = "en-US-AndrewMultilingualNeural"
+        elif lang == "ru" and (voice.startswith("tr-TR-") or (voice.startswith("en-US-") and "Multilingual" not in voice)):
+            voice = "ru-RU-DmitryNeural"
+        elif lang == "tr" and voice.startswith("ru-RU-"):
+            voice = "tr-TR-AhmetNeural"
         # Kullanıcı sabit bir ses seçtiyse doğrudan o sesi kullan (Emel kilidi kaldırıldı!)
         self.last_used_voice = voice
         self.last_used_rate = base_rate

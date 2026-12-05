@@ -28,6 +28,11 @@ def _clean_reply(text: str, fallback: str = "") -> str:
     if not text:
         return fallback
     import re
+    # Yerel thinking modellerinin (qwen3, deepseek-r1 vb.) <think>...</think> iç düşüncesini sil
+    text = re.sub(r"<think>[\s\S]*?</think>", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"<think>[\s\S]*$", " ", text, flags=re.IGNORECASE).strip()
+    if not text:
+        return fallback
     text = strip_speaker_prefix(text)
     clean = text.replace("*", "").replace('"', "").replace("\n", " ").strip()
     clean = re.sub(r'[\(\)\[\]\{\}<>]', '', clean).strip()
@@ -167,6 +172,17 @@ PERSONA_PROMPTS_EN = {
 }
 
 # Geriye uyumluluk: eski PERSONA_PROMPTS referansları çalışmaya devam etsin
+try:
+    from personas import EXTENDED_PERSONAS as _EXT_PERSONAS
+    for _pid, _pspec in _EXT_PERSONAS.items():
+        _pr = _pspec.get("prompt") or {}
+        if _pr.get("tr"):
+            PERSONA_PROMPTS_TR[_pid] = _pr["tr"]
+        if _pr.get("en"):
+            PERSONA_PROMPTS_EN[_pid] = _pr["en"]
+except Exception:
+    _EXT_PERSONAS = {}
+
 PERSONA_PROMPTS = PERSONA_PROMPTS_TR
 
 # Çevrimdışı / API Anahtarı girilmediğinde test amaçlı hazır zeki cevaplar
@@ -386,6 +402,11 @@ PERSONA_PROMPTS_RU = {
         "4. НИКОГДА не используй эмодзи, звёздочки (*вздыхает*) или маркеры действий."
     )
 }
+
+for _pid, _pspec in _EXT_PERSONAS.items():
+    _pr = _pspec.get("prompt") or {}
+    if _pr.get("ru"):
+        PERSONA_PROMPTS_RU[_pid] = _pr["ru"]
 
 OFFLINE_FALLBACKS_RU = [
     "Слышу тебя братан, звук чёткий. Куда идём?",
@@ -753,18 +774,19 @@ class AIBrain:
             return base
 
     def _offline_reply(self, persona: str) -> str:
+        config = load_config()
+        lang = config.get("ai_language", "tr").lower()
+        ext_off = (_EXT_PERSONAS.get(persona, {}).get("offline") or {}).get(lang)
+        if ext_off:
+            return self._pick_unique_fallback(list(ext_off), ext_off[0])
         try:
             from game_profiles import get_profile, offline_lines
-            config = load_config()
-            lang = config.get("ai_language", "tr").lower()
             profile = get_profile()
             pool = offline_lines(profile, lang)
             if pool:
                 return random.choice(pool)
         except Exception:
             pass
-        config = load_config()
-        lang = config.get("ai_language", "tr").lower()
         try:
             from fallback_pool import OFFLINE_POOL
             pool = OFFLINE_POOL.get(lang, OFFLINE_POOL.get("tr", []))
@@ -782,11 +804,12 @@ class AIBrain:
             pool = OFFLINE_FALLBACKS
         return self._pick_unique_fallback(pool, pool[0])
 
-    def _remember(self, user_text: str, reply: str) -> str:
-        self.history.append({"role": "user", "parts": [user_text]})
-        self.history.append({"role": "model", "parts": [reply]})
-        if len(self.history) > 24:
-            self.history = self.history[-24:]
+    def _remember(self, user_text: Optional[str], reply: str) -> str:
+        if user_text:
+            self.history.append({"role": "user", "parts": [user_text]})
+            self.history.append({"role": "model", "parts": [reply]})
+            if len(self.history) > 24:
+                self.history = self.history[-24:]
         self._recent_replies.append(reply.lower().strip())
         return reply
 
@@ -964,7 +987,8 @@ class AIBrain:
             print(f"[!] Tüm AI sağlayıcıları başarısız: {last_error}")
         return ""
 
-    async def generate_response(self, user_text: str, persona: Optional[str] = None) -> str:
+    async def generate_response(self, user_text: str, persona: Optional[str] = None,
+                                remember_as: Optional[str] = None) -> str:
         """Kullanıcının veya oyundaki insanların dediklerine karşılık yanıt üretir.
 
         persona: alan tonundan gelen kişilik (yoksa ana cevap tarzı). Cevap verilip
@@ -979,11 +1003,15 @@ class AIBrain:
         lang = config.get("ai_language", "tr").lower()
         from game_profiles import get_profile
         is_cs2 = get_profile().supports_gsi
-        fallback = ({"en": "Didn't catch that, say it again?", "ru": "Не расслышал, повтори пожалуйста."}.get(lang, "Tam duyamadım, tekrar eder misin?")
-                    if is_cs2 else self._offline_reply(persona))
+        ext_off = (_EXT_PERSONAS.get(persona, {}).get("offline") or {}).get(lang)
+        if ext_off:
+            fallback = self._pick_unique_fallback(list(ext_off), ext_off[0])
+        else:
+            fallback = ({"en": "Didn't catch that, say it again?", "ru": "Не расслышал, повтори пожалуйста."}.get(lang, "Tam duyamadım, tekrar eder misin?")
+                        if is_cs2 else self._offline_reply(persona))
 
         if self.active_provider() == "offline":
-            return self._remember(user_text, fallback)
+            return self._remember(user_text if remember_as is None else remember_as, fallback)
 
         system_prompt = self.get_system_instruction(persona)
         if lang == "en":
@@ -1010,7 +1038,7 @@ class AIBrain:
             reply = fallback or (
                 "Beyler tam duyamadım ne dedin, tekrar etsene?" if lang == "tr" else "Didn't catch that, say it again?"
             )
-        return self._remember(user_text, reply)
+        return self._remember(user_text if remember_as is None else remember_as, reply)
 
     def clear_history(self):
         self.history = []
@@ -1111,8 +1139,22 @@ class AIBrain:
             else:
                 system += "\nSTYLE: Completely unfiltered, savage, ruthless, +18 toxic gamer roasts and aggressive trash talk."
 
+        # Seçili konuşma teması (Hamamböceği, Tony Stark vb.) makrolara da karakter versin
+        persona = (config.get("selected_persona") or "argo").lower()
+        persona_prompt = (prompts_dict or {}).get(persona) if persona in _EXT_PERSONAS else ""
+        if persona_prompt:
+            system += f"\nKARAKTER / KONUŞMA TEMASI: {persona_prompt}"
+
         # Anti-tekrar: son cevapları AI'ye bildir
         system += self._anti_repeat_context(lang)
+
+        # Seçili temanın özel makro havuzu varsa öncelikle onu kullan, yoksa genel büyük havuz
+        persona_pool = []
+        try:
+            from personas import get_persona_macro_pool
+            persona_pool = get_persona_macro_pool(persona, cat, lang)
+        except Exception:
+            persona_pool = []
 
         # Devasa fallback havuzunu yükle
         try:
@@ -1120,11 +1162,11 @@ class AIBrain:
             large_pool = MACRO_POOL.get(cat, {}).get(lang) or MACRO_POOL.get("roast", {}).get(lang, [])
         except Exception:
             large_pool = None
-        target_pool = large_pool if large_pool else fallbacks_dict.get(cat, fallbacks_dict["roast"])
+        target_pool = persona_pool if persona_pool else (large_pool if large_pool else fallbacks_dict.get(cat, fallbacks_dict["roast"]))
 
         if self.active_provider() == "offline":
             # Offline modda bile tekrar önle
-            return self._pick_unique_fallback(target_pool, fallback)
+            return self._pick_unique_fallback(target_pool, persona_pool[0] if persona_pool else fallback)
 
         user_prompt = self._macro_user_prompt(cat, lang, last_context)
         reply = await self._complete(system, user_prompt, max_tokens=70, use_history=False)

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css?v=5">
+    <link rel="stylesheet" href="/static/app.css?v=7">
 </head>
 <body>
 <div class="app">
@@ -20,7 +20,7 @@
         <span class="pill" title="Aktif yapay zeka">AI: <b id="header-provider">—</b></span>
         <span class="pill" title="Bas-konuş kısayolu">Bas-konuş: <b id="header-hotkey">CAPS LOCK</b></span>
         <div class="spacer"></div>
-        <button id="btn-toggle-wheel" class="btn" title="Eylem çarkı (oyunda Alt+Z)">🎡 Çark</button>
+        <button id="btn-toggle-wheel" class="btn" title="Eylem, Meme &amp; Hamamböceği çarkı (oyunda F2)">🎡 Çark (<span id="header-wheel-key">F2</span>)</button>
         <button id="btn-open-settings" class="btn btn-primary">⚙️ Ayarlar</button>
     </header>
 
@@ -119,6 +119,8 @@
                 </div>
                 <div class="opts" id="banter-strip">
                     <label class="check"><input type="checkbox" data-cfg="radar_auto_callouts"> Radar infosunu otomatik yaz</label>
+                    <label class="check" title="Radar infolarını mikrofondan sesle de söyler"><input type="checkbox" data-cfg="radar_voice_callouts" data-default="off"> 🔊 Radar infosunu sesle söyle</label>
+                    <label class="check" title="Alım aşamasında eksik zırh/kit/util hatırlatmalarını HUD'da gösterir"><input type="checkbox" data-cfg="coach_hints_enabled"> 🎯 HUD kişisel koç hatırlatmaları</label>
                     <label class="check" title="Maç boyunca radar/ses/sohbet ölçümlerini kaydeder; eşikleri gerçek veriye göre ayarlamak için"><input type="checkbox" data-cfg="calibration_record"> 🧪 Kalibrasyon kaydı</label>
                     <label class="check" title="Oyun sesindeki ayak seslerinden yön verir (deneysel)"><input type="checkbox" data-cfg="footstep_detect"> Ayak sesinden düşman (deneysel)</label>
                     <label class="check"><input type="checkbox" data-cfg="enemy_banter_enabled"> Rakip all chat'ine cevap ver</label>
@@ -144,6 +146,10 @@
                             <button type="button" data-v="all">Hepsi</button>
                         </div>
                     </div>
+                    <div class="diag-row">
+                        <button type="button" id="btn-cs2-diag" class="btn btn-sm">🔍 Radar &amp; Ses Kontrolü</button>
+                        <span class="muted" id="diag-result"></span>
+                    </div>
                 </div>
             </details>
 
@@ -158,6 +164,24 @@
                 </form>
             </details>
 
+            <details class="card fold" id="memes-card">
+                <summary>🎭 İnternet Memeleri <span class="muted" id="meme-count"></span></summary>
+                <div class="meme-cats" id="meme-cats">
+                    <button type="button" data-cat="" class="on">Tümü</button>
+                    <button type="button" data-cat="hamambocegi">🪳 Hamamböceği</button>
+                    <button type="button" data-cat="tr_meme">🇹🇷 TR Meme</button>
+                    <button type="button" data-cat="character">🎬 Karakter</button>
+                    <button type="button" data-cat="downloaded">⬇️ İndirilen</button>
+                </div>
+                <div id="meme-grid" class="meme-grid"></div>
+                <h3 class="sub-h">🌐 İnternetten Ara &amp; İndir</h3>
+                <form id="meme-search-form" class="phrase-form" autocomplete="off">
+                    <input type="text" id="meme-search-input" maxlength="60" placeholder="Ara (ör. hamamböceği, yoda, recep)">
+                    <button type="submit" class="btn btn-sm">Ara</button>
+                </form>
+                <div id="meme-search-results" class="phrase-list"></div>
+            </details>
+
             <details class="card fold" id="people-card">
                 <summary>👥 Ekip &amp; tanıdıklar <span class="muted" id="people-count"></span></summary>
                 <small class="muted">⭐ = ekip arkadaşın: her maç "selam kanka" der, laf sokmaz. Aynı takımda 3 maç görülen otomatik ⭐ olur; yıldıza basıp elle seç/kaldır.</small>
@@ -166,6 +190,9 @@
                     <button type="submit" class="btn btn-sm">⭐ Ekle</button>
                 </form>
                 <div id="people-list" class="phrase-list"></div>
+                <div class="people-foot">
+                    <button type="button" id="btn-people-clear" class="link-btn danger">Tüm tanıdıkları unut</button>
+                </div>
             </details>
         </aside>
 
@@ -184,7 +211,7 @@
                 <div class="empty" id="welcome">
                     <div class="empty-icon">💬</div>
                     <p><b>Bir şey yaz ya da mikrofona bas.</b></p>
-                    <p class="muted">Oyundayken <kbd id="guide-hotkey-txt">CAPS LOCK</kbd> ile konuş · <kbd>Alt+Z</kbd> çark</p>
+                    <p class="muted">Oyundayken <kbd id="guide-hotkey-txt">CAPS LOCK</kbd> ile konuş · <kbd id="guide-wheel-hotkey-txt">F2</kbd> çark</p>
                 </div>
             </div>
 
@@ -247,6 +274,20 @@
                 <label class="field"><span>Otomatikte yerele düş</span>
                     <select id="setting-local-fallback"><option value="false">Kapalı (önerilen)</option><option value="true">Açık</option></select>
                     <small>Açıkken bulut AI hata verince yerel model yüklenir: 12B model ~8 GB ekran kartı + RAM kullanır, oyunda kasma yapabilir.</small></label>
+                <label class="field"><span>Yerel AI bellekte kalsın</span>
+                    <select id="setting-local-keep-alive">
+                        <option value="5">5 dakika</option>
+                        <option value="10">10 dakika (önerilen)</option>
+                        <option value="30">30 dakika</option>
+                    </select></label>
+                <label class="field"><span>Çıktı kanalı</span>
+                    <select id="setting-output-mode">
+                        <option value="smart">Akıllı tek kanal (info yazılır, sohbet söylenir)</option>
+                        <option value="both">İkisi birden (hem yaz hem söyle)</option>
+                    </select></label>
+                <label class="field"><span>xAI modeli</span>
+                    <input type="text" id="setting-xai-model" placeholder="grok-4.6" maxlength="60" autocomplete="off">
+                    <small>Varsayılan: grok-4.6 (çalışmazsa grok-3-mini'ye düşer).</small></label>
                 <div class="row" style="grid-column: 1 / -1; margin-top: 0"><button id="btn-test-ai" class="btn" type="button">🔌 Bağlantıyı test et</button>
                     <span class="muted" id="ai-test-result">Anahtarı girip Kaydet'e bas, sonra test et.</span></div>
                 <label class="field"><span>Oyundaki adın (isteğe bağlı)</span>
@@ -313,6 +354,19 @@
                     <select id="setting-type-hotkey">
                         <option value="f9">F9</option><option value="f7">F7</option><option value="f6">F6</option><option value="x">X</option>
                     </select></label>
+                <label class="field"><span>Eylem / Meme çarkı tuşu</span>
+                    <select id="setting-wheel-hotkey">
+                        <option value="f2">F2 (Önerilen)</option>
+                        <option value="f3">F3</option>
+                        <option value="f1">F1</option>
+                        <option value="alt+x">Alt+X</option>
+                        <option value="alt+c">Alt+C</option>
+                        <option value="alt+q">Alt+Q</option>
+                        <option value="alt+z">Alt+Z (NVIDIA ile çakışabilir)</option>
+                        <option value="mouse4">Mouse4</option>
+                        <option value="mouse5">Mouse5</option>
+                        <option value="none">Kapalı</option>
+                    </select></label>
             </div>
 
             <h4>Oyun içi ekran (HUD)</h4>
@@ -326,11 +380,28 @@
                     <li><b>VB-Cable:</b> Ses çıkışı = <code>CABLE Input</code>, oyunda mikrofon = <code>CABLE Output</code>.</li>
                     <li>"Sesi test et" ile dene; kulaklık aynası açıksa sen de duyarsın.</li>
                 </ol>
-                <p class="muted">Kısayollar: Ş cevap · J laf sok · K bahane · I gaz · F6 ses · F8 yazı · F7 dil · F9 espri · Alt+Z çark</p>
+                <p class="muted">Kısayollar: Ş cevap · J laf sok · K bahane · I gaz · F6 ses · F8 yazı · F7 dil · F9 espri · F2 (seçili tuş) çark</p>
             </details>
         </div>
         <div class="sheet-foot">
             <button id="btn-save-settings" class="btn btn-primary">Kaydet</button>
+        </div>
+    </div>
+</div>
+
+<!-- MAÇ GEÇMİŞİ -->
+<div id="history-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <div class="sheet sheet-wide">
+        <div class="sheet-head">
+            <h2 id="history-title">📈 Maç Geçmişi &amp; İstatistik</h2>
+            <div class="row" style="gap:8px; margin-top:0">
+                <button type="button" id="btn-history-to-chat" class="btn btn-sm">Sohbete yaz</button>
+                <button type="button" id="btn-history-clear" class="btn btn-sm btn-danger">Temizle</button>
+                <button type="button" id="btn-close-history" class="x" aria-label="Kapat">&times;</button>
+            </div>
+        </div>
+        <div class="sheet-body" id="history-body">
+            <p class="muted">Yükleniyor…</p>
         </div>
     </div>
 </div>
@@ -341,6 +412,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=37"></script>
+<script src="/static/app.js?v=39"></script>
 </body>
 </html>

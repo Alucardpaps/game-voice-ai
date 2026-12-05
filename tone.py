@@ -114,6 +114,21 @@ _FLAVOR: Dict[str, Dict[str, Dict[str, List[tuple]]]] = {
     "sade": {},
 }
 
+try:
+    from personas import EXTENDED_PERSONAS as _EXT_PERSONAS
+    for _pid, _pspec in _EXT_PERSONAS.items():
+        TONES[_pid] = {
+            "label": _pspec["label"],
+            "group": _pspec["group"],
+            "persona": _pid,
+            "spice": _pspec.get("spice", "normal"),
+        }
+        PERSONA_TO_TONE[_pid] = _pid
+        if _pspec.get("flavor"):
+            _FLAVOR[_pid] = _pspec["flavor"]
+except Exception:
+    pass
+
 _recent: Dict[str, deque] = {}
 
 

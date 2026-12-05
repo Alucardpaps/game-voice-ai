@@ -110,6 +110,7 @@ body.listening .dot, body.speaking .dot { box-shadow: 0 0 8px var(--st); animati
 .chip.hp { color: #86efac; }
 .chip.hp.mid { color: #fde047; }
 .chip.hp.low { color: #fda4af; border-color: rgba(255, 77, 109, 0.4); }
+.chip.money { color: #93c5fd; }
 .hidden { display: none !important; }
 
 /* Satır 2 */
@@ -151,6 +152,11 @@ body.radar-hot .rdot { background: var(--danger); box-shadow: 0 0 8px var(--dang
     border-radius: 5px;
     padding: 1px 6px;
     flex-shrink: 0;
+}
+.bomb.urgent {
+    background: var(--danger);
+    color: #fff;
+    animation: pulse 0.6s ease-in-out infinite;
 }
 
 .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }

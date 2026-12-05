@@ -658,20 +658,52 @@ class BotService:
             self.tracker._quiet_until = (time.time() + 120.0) if value else 0.0
         elif action == "info":
             save_config({"radar_auto_callouts": bool(value)})
+        elif action == "voice":
+            save_config({"voice_playback_enabled": bool(value)})
+            if hasattr(self, "voice_enabled"):
+                self.voice_enabled = bool(value)
+            self._broadcast({"type": "voice_playback_state", "enabled": bool(value)})
+        elif action == "money":
+            save_config({"round_start_money": bool(value)})
+        elif action == "banter":
+            save_config({"enemy_banter_enabled": bool(value)})
+            if hasattr(self, "_sync_cs2_cfgs"):
+                self._sync_cs2_cfgs()
         elif action == "text":
             await self.toggle_text_output(enabled=bool(value))
         elif action == "calibration":
             save_config({"calibration_record": bool(value)})
         elif action == "lang":
-            save_config({"ai_language": value})
+            lang_updates = {"ai_language": value}
+            cur_voice = str(cfg.get("tts_voice", "dynamic") or "dynamic").strip()
+            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto"):
+                voice_map = {"tr": "dynamic", "en": "en-US-AndrewMultilingualNeural", "ru": "ru-RU-DmitryNeural"}
+                lang_updates["tts_voice"] = voice_map.get(value, "dynamic")
+            save_config(lang_updates)
             self.brain.clear_history()
-            self._broadcast({"type": "language_changed", "language": value})
+            if hasattr(self, "_sync_cs2_cfgs"):
+                self._sync_cs2_cfgs()
+            self._broadcast({"type": "language_changed", "language": value, "voice": lang_updates.get("tts_voice")})
             lang = value
         elif action == "style":
             save_config({"selected_persona": value})
+        elif action == "meme":
+            if hasattr(self, "play_meme"):
+                asyncio.create_task(self.play_meme(str(value or ""), force=True))
         elif action == "preset":
             import presets
             await presets.apply(self, value)
+        elif action == "clear":
+            if hasattr(self, "chat_history"):
+                self.chat_history.clear()
+            self.brain.clear_history()
+            self._broadcast({"type": "clear_history"})
+        elif action == "history":
+            import match_history
+            txt = match_history.text(lang)
+            self.append_history({"user": "", "source": "summary", "bot": txt, "time": time.strftime("%H:%M:%S")})
+            self.audio.set_state("idle")
+            return txt
         elif action == "summary":
             from cs2_context import map_display
             t = self.tracker
@@ -907,5 +939,39 @@ class BotService:
             text = legacy.get(key)
         if text:
             await self.speak_phrase(text, label=f"[Hızlı Ses: {key.upper()}]", also_type=True, team_only=True)
+
+    async def play_meme(self, meme_id_or_query: str = "", auto_download: bool = True,
+                        force: bool = False) -> Optional[Dict[str, Any]]:
+        """İndirilmiş internet meme sesini (yoksa arayıp indirerek) sanal mikrofon + kulaklıktan çalar."""
+        import random as _r
+        import meme_audio
+
+        q = (meme_id_or_query or "").strip()
+        entry = meme_audio.find_meme(q) if q else None
+        if entry is None and not q:
+            all_items = meme_audio.list_memes()
+            entry = _r.choice(all_items) if all_items else None
+        if entry is None and q and auto_download:
+            try:
+                hits = await asyncio.to_thread(meme_audio.search_online, q, 3)
+                if hits:
+                    entry = await asyncio.to_thread(meme_audio.download_meme, hits[0]["url"], hits[0]["title"], "downloaded")
+            except Exception as e:
+                print(f"[!] Meme arama/indirme hatası ({q}): {e}")
+        if entry is None:
+            return None
+        loaded = await asyncio.to_thread(meme_audio.load_audio, entry["id"])
+        if not loaded:
+            return None
+        data, sr, meta = loaded
+        self.append_history({
+            "user": f"[Meme: {meta['title']}]",
+            "bot": meta.get("text") or meta["title"],
+            "time": time.strftime("%H:%M:%S"),
+            "audio_url": entry.get("audio_url") or f"/api/memes/file/{entry['id']}",
+        })
+        if self.voice_enabled or force:
+            await asyncio.to_thread(self.audio.play_audio, data, sr)
+        return entry
 
 bot_service = BotService()

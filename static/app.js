@@ -7,19 +7,25 @@ let cfg = {};
 let state = "idle";
 let chatMode = "ai";
 const pending = [];          // gönderilmiş, cevabı beklenen mesajlar (aynı mesaj iki kez çizilmesin)
+const sentHistory = [];      // yukarı/aşağı ok ile yazılan mesaj geçmişi
+let sentIdx = -1;
 let typingEl = null;
+let lastHistoryData = null;
+let activeMapFilter = "";
 
 const STATE_TEXT = { idle: "Hazır", listening: "Dinliyor", thinking: "Düşünüyor", speaking: "Konuşuyor" };
 
 document.addEventListener("DOMContentLoaded", async () => {
     bindUi();
     connect();
+    await loadPersonas();
     await loadConfig();
     loadGames();
     loadTones();
     loadPresets();
     loadPhrases();
     loadSoundboard();
+    loadMemes();
     loadDevices();
 });
 
@@ -48,6 +54,7 @@ async function saveCfg(updates, okMsg) {
     try {
         await post("/api/config", updates);
         Object.assign(cfg, updates);
+        syncActivePreset();
         if (okMsg) toast(okMsg);
     } catch (e) {
         toast("Ayar kaydedilemedi");
@@ -96,6 +103,10 @@ function onMessage(m) {
         case "text_output_state": setChecked("toggle-text-output", m.enabled); break;
         case "voice_playback_state": setChecked("toggle-voice-playback", m.enabled); break;
         case "language_changed": $("lang-select").value = m.language; break;
+        case "provider_changed": if (m.provider) setProvider(m.provider); break;
+        case "match_summary":
+            if (m.data) toast(`📊 Maç bitti${m.data.map ? " · " + m.data.map : ""}${m.data.score_us != null ? ` (${m.data.score_us}-${m.data.score_them})` : ""}`);
+            break;
         case "typed_chat": toast(`💬 Oyuna yazıldı: ${m.text}`); break;
         case "preset_applied":
             toast(`⚡ Profil: ${m.label}`);
@@ -105,8 +116,9 @@ function onMessage(m) {
         case "morale": toast("🧯 Takım morali düşük, sakinleştirici bir cümle söylendi"); break;
         case "command":
             toast(`🎙️ ${m.text}`);
-            if (m.action === "style") loadConfig().then(loadTones);
+            if (["style", "info", "calibration", "preset", "money", "banter"].includes(m.action)) loadConfig().then(loadTones);
             if (m.action === "text") setChecked("toggle-text-output", m.value);
+            if (m.action === "voice") setChecked("toggle-voice-playback", m.value);
             break;
         case "info_skipped": if (m.reason) toast(`ℹ️ ${m.reason}`); break;
         case "gsi_update": setTelemetry(m.telemetry); break;
@@ -183,7 +195,7 @@ function renderItem(item) {
         // "Aynen söyle": kullanıcının kendi cümlesi
         frag.appendChild(bubble("me", item.bot, `${time} · söylendi`, item.audio_url));
     } else if (isEvent) {
-        const tag = user.replace(/^\[|\]$/g, "").replace(/^(Canlı Takip|AI Makro|CS2 İnfo|Hızlı Ses):\s*/i, "").replace("Manuel Tetikleme", "");
+        const tag = user.replace(/^\[|\]$/g, "").replace(/^(Canlı Takip|AI Makro|CS2 İnfo|Hızlı Ses|Meme):\s*/i, "").replace("Manuel Tetikleme", "");
         const wrap = bubble("event", "", time, item.audio_url);
         const b = wrap.querySelector(".bubble");
         if (tag) b.appendChild(el("span", "tag", tag));
@@ -246,8 +258,25 @@ function bindUi() {
         const input = $("chat-input");
         const text = input.value.trim();
         if (!text) return;
+        if (sentHistory[sentHistory.length - 1] !== text) sentHistory.push(text);
+        if (sentHistory.length > 30) sentHistory.shift();
+        sentIdx = sentHistory.length;
         input.value = "";
         sendChat(text);
+    });
+    $("chat-input").addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+        if (!sentHistory.length) return;
+        const input = e.target;
+        if (e.key === "ArrowUp") {
+            e.preventDefault();
+            sentIdx = Math.max(0, sentIdx - 1);
+            input.value = sentHistory[sentIdx] || "";
+        } else if (sentIdx < sentHistory.length) {
+            e.preventDefault();
+            sentIdx = Math.min(sentHistory.length, sentIdx + 1);
+            input.value = sentHistory[sentIdx] || "";
+        }
     });
     $("chat-mode").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-mode]");
@@ -279,11 +308,20 @@ function bindUi() {
         } catch (e) { toast("Özet alınamadı"); }
     });
 
-    $("btn-match-history").addEventListener("click", async () => {
+    $("btn-match-history").addEventListener("click", openHistoryModal);
+    $("btn-close-history").addEventListener("click", () => $("history-modal").classList.add("hidden"));
+    $("history-modal").addEventListener("click", (e) => { if (e.target === $("history-modal")) $("history-modal").classList.add("hidden"); });
+    $("btn-history-to-chat").addEventListener("click", () => {
+        if (lastHistoryData?.text) renderItem({ source: "summary", bot: lastHistoryData.text, time: "" });
+        $("history-modal").classList.add("hidden");
+    });
+    $("btn-history-clear").addEventListener("click", async () => {
+        if (!confirm("Tüm kayıtlı maç geçmişi silinsin mi?")) return;
         try {
-            const r = await api("/api/match/history");
-            renderItem({ source: "summary", bot: r.text, time: "" });
-        } catch (e) { toast("Geçmiş alınamadı"); }
+            await post("/api/match/history/clear");
+            toast("Maç geçmişi temizlendi");
+            openHistoryModal();
+        } catch (e) { toast("Geçmiş temizlenemedi"); }
     });
 
     $("phrase-form").addEventListener("submit", async (e) => {
@@ -310,6 +348,25 @@ function bindUi() {
             toast(`⭐ ${name} ekibe eklendi`);
             loadPeople();
         } catch (err) { toast("Eklenemedi"); }
+    });
+    $("btn-people-clear").addEventListener("click", async () => {
+        if (!confirm("Tüm tanıdık oyuncular hafızadan silinsin mi?")) return;
+        try {
+            await post("/api/people/forget", { name: "" });
+            toast("Tüm tanıdıklar silindi");
+            loadPeople();
+        } catch (e) { toast("Silinemedi"); }
+    });
+    $("btn-cs2-diag").addEventListener("click", runDiagnostics);
+    $("meme-cats").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-cat]");
+        if (!b) return;
+        $("meme-cats").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+        loadMemes(b.dataset.cat || "");
+    });
+    $("meme-search-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        await searchMemesOnline($("meme-search-input").value.trim());
     });
 
     $("btn-clear-chat").addEventListener("click", async () => {
@@ -405,6 +462,7 @@ function bindUi() {
     document.addEventListener("keydown", (e) => {
         if (e.key !== "Escape") return;
         modal.classList.add("hidden");
+        $("history-modal")?.classList.add("hidden");
         closeWheel();
     });
     $("btn-save-settings").addEventListener("click", saveSettings);
@@ -430,11 +488,19 @@ async function loadConfig() {
         cfg = await api("/api/config");
     } catch (e) { return; }
     const hk = (cfg.hotkey || "caps_lock").toUpperCase().replace("_", " ");
+    const wheelHk = (cfg.action_wheel_hotkey || "f2").toUpperCase().replace("_", " ");
     $("header-hotkey").textContent = hk;
     // Karşılama kutusu sohbet gelince kaldırılır: öğe yoksa atla (eskiden burada çöküp
     // ayarların geri kalanı yüklenmiyor, kayıttan sonra "kaydedilemedi" gösteriliyordu)
     const guideHk = $("guide-hotkey-txt");
     if (guideHk) guideHk.textContent = hk;
+    const guideWheelHk = $("guide-wheel-hotkey-txt");
+    const wheelLabel = wheelHk === "NONE" ? "KAPALI" : wheelHk;
+    if (guideWheelHk) guideWheelHk.textContent = wheelLabel;
+    if ($("header-wheel-key")) $("header-wheel-key").textContent = wheelLabel;
+    if ($("btn-toggle-wheel")) {
+        $("btn-toggle-wheel").title = `Eylem, Meme & Hamamböceği çarkı (oyunda ${wheelHk === "NONE" ? "Kapalı" : wheelHk})`;
+    }
     setProvider(cfg.ai_provider_active || cfg.ai_provider || "offline");
     $("persona-select").value = cfg.selected_persona || "argo";
     $("lang-select").value = cfg.ai_language || "tr";
@@ -451,6 +517,9 @@ async function loadConfig() {
     set("setting-local-url", cfg.local_ai_url || "http://127.0.0.1:11434/v1");
     set("setting-local-fallback", cfg.local_ai_fallback ? "true" : "false");
     set("setting-local-device", cfg.local_ai_device || "gpu");
+    set("setting-local-keep-alive", cfg.local_ai_keep_alive || 10);
+    set("setting-output-mode", cfg.output_mode || "smart");
+    set("setting-xai-model", cfg.xai_model || "grok-4.6");
     loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
@@ -464,6 +533,11 @@ async function loadConfig() {
     set("setting-listen-mode", cfg.listen_mode);
     set("setting-chat-key", cfg.game_chat_key);
     set("setting-type-hotkey", cfg.type_hotkey);
+    const wheelVal = (cfg.action_wheel_hotkey || "f2").toLowerCase();
+    if (wheelVal && $("setting-wheel-hotkey") && !$("setting-wheel-hotkey").querySelector(`option[value="${CSS.escape(wheelVal)}"]`)) {
+        $("setting-wheel-hotkey").appendChild(new Option(wheelVal.toUpperCase(), wheelVal));
+    }
+    set("setting-wheel-hotkey", wheelVal);
     set("setting-game-ptt-key", cfg.game_ptt_key);
     set("setting-auto-mic", cfg.auto_mic_enabled !== false);
     set("setting-mirror-headset", cfg.mirror_to_headset !== false);
@@ -477,6 +551,7 @@ async function loadConfig() {
         const val = cfg[key] || ({ info_noise: "minimal", reply_mode: "most" }[key] || "normal");
         seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === val));
     });
+    syncActivePreset();
 }
 
 async function loadDevices() {
@@ -509,6 +584,9 @@ async function saveSettings() {
         local_ai_model: v("setting-local-model"),
         local_ai_fallback: v("setting-local-fallback") === "true",
         local_ai_device: v("setting-local-device"),
+        local_ai_keep_alive: parseInt(v("setting-local-keep-alive") || "10", 10),
+        output_mode: v("setting-output-mode") || "smart",
+        xai_model: v("setting-xai-model").trim() || "grok-4.6",
         custom_persona_prompt: v("setting-custom-prompt").trim(),
         player_name: v("setting-player-name").trim(),
         tts_voice: v("setting-voice"),
@@ -517,6 +595,7 @@ async function saveSettings() {
         listen_mode: v("setting-listen-mode"),
         game_chat_key: v("setting-chat-key"),
         type_hotkey: v("setting-type-hotkey"),
+        action_wheel_hotkey: v("setting-wheel-hotkey") || "f2",
         game_ptt_key: v("setting-game-ptt-key"),
         auto_mic_enabled: v("setting-auto-mic") === "true",
         mirror_to_headset: v("setting-mirror-headset") === "true",
@@ -554,6 +633,92 @@ async function saveSettings() {
     await loadConfig();
     if (xai || gem) $("btn-test-ai").click(); // anahtar girildiyse hemen dene, sonucu göster
     else $("settings-modal").classList.add("hidden");
+}
+
+// ---------------------------------------------------------------- temalar (kimlik, karakterler, memeler)
+async function loadPersonas() {
+    let d;
+    try { d = await api("/api/personas"); } catch (e) { return; }
+    const sel = $("persona-select");
+    if (!sel || !Array.isArray(d.personas) || !d.personas.length) return;
+    const prev = sel.value;
+    sel.innerHTML = "";
+    const groups = {};
+    d.personas.forEach((p) => { (groups[p.group] = groups[p.group] || []).push(p); });
+    Object.entries(groups).forEach(([g, items]) => {
+        const og = document.createElement("optgroup");
+        og.label = g;
+        items.forEach((p) => og.appendChild(new Option(p.label, p.id)));
+        sel.appendChild(og);
+    });
+    if (prev && sel.querySelector(`option[value="${CSS.escape(prev)}"]`)) sel.value = prev;
+}
+
+// ---------------------------------------------------------------- internet memeleri
+let activeMemeCat = "";
+async function loadMemes(cat) {
+    if (cat !== undefined) activeMemeCat = cat;
+    let d;
+    try { d = await api(`/api/memes${activeMemeCat ? `?category=${encodeURIComponent(activeMemeCat)}` : ""}`); }
+    catch (e) { return; }
+    const grid = $("meme-grid");
+    if (!grid) return;
+    grid.innerHTML = "";
+    const items = d.memes || [];
+    if (!activeMemeCat) $("meme-count").textContent = items.length ? `${items.length} ses` : "";
+    items.forEach((m) => {
+        const b = el("button", "act meme-btn", m.title);
+        b.type = "button";
+        b.title = `${m.title}${m.duration ? ` (${m.duration}s)` : ""} — Tıkla ve oyunda çal`;
+        b.addEventListener("click", async () => {
+            b.classList.add("loading");
+            try {
+                await post("/api/memes/play", { id: m.id });
+                toast(`🎭 ${m.title}`);
+            } catch (e) { toast("Meme çalınamadı"); }
+            finally { b.classList.remove("loading"); }
+        });
+        grid.appendChild(b);
+    });
+    if (!items.length) grid.appendChild(el("div", "muted", "Bu kategoride ses yok. Aşağıdan indir!"));
+}
+
+async function searchMemesOnline(query) {
+    const box = $("meme-search-results");
+    box.innerHTML = "";
+    box.appendChild(el("div", "muted", "İnternetten aranıyor…"));
+    try {
+        const d = await api(`/api/memes/search?q=${encodeURIComponent(query)}`);
+        box.innerHTML = "";
+        if (!d.ok) { box.appendChild(el("div", "muted", d.error || "Arama başarısız")); return; }
+        const list = d.results || [];
+        if (!list.length) { box.appendChild(el("div", "muted", "Sonuç bulunamadı.")); return; }
+        list.forEach((item) => {
+            const row = el("div", "phrase");
+            const btn = el("button", "say", `${item.downloaded ? "✅" : "⬇️"} ${item.title}`);
+            btn.type = "button";
+            btn.title = "İndir ve sesli çal";
+            btn.addEventListener("click", async () => {
+                btn.disabled = true;
+                btn.textContent = "⏳ İndiriliyor…";
+                try {
+                    const r = await post("/api/memes/download", { url: item.url, title: item.title, play: true });
+                    toast(`⬇️ İndirildi ve çalınıyor: ${r.meme.title}`);
+                    btn.textContent = `✅ ${item.title}`;
+                    loadMemes();
+                } catch (err) {
+                    btn.disabled = false;
+                    btn.textContent = `⬇️ ${item.title}`;
+                    toast("İndirilemedi");
+                }
+            });
+            row.appendChild(btn);
+            box.appendChild(row);
+        });
+    } catch (e) {
+        box.innerHTML = "";
+        box.appendChild(el("div", "muted", "Sunucu hatası"));
+    }
 }
 
 // ---------------------------------------------------------------- ton başlıkları
@@ -625,6 +790,166 @@ async function loadPresets() {
         b.addEventListener("click", () => post("/api/presets/apply", { id: p.id }).catch(() => toast("Profil uygulanamadı")));
         row.appendChild(b);
     });
+    syncActivePreset();
+}
+
+function syncActivePreset() {
+    let active = "";
+    if (cfg && Object.keys(cfg).length) {
+        if (cfg.voice_playback_enabled === false && cfg.text_output_enabled !== false && cfg.enemy_banter_enabled === false) {
+            active = "sessiz";
+        } else if (cfg.selected_persona === "tryhard" && cfg.enemy_banter_enabled === false && cfg.kill_taunt_enabled === false) {
+            active = "rekabetci";
+        } else if (cfg.selected_persona === "argo" && cfg.enemy_banter_enabled !== false && cfg.banter_spice !== "spicy") {
+            active = "eglence";
+        } else if (cfg.selected_persona === "grok" && cfg.banter_spice === "spicy" && cfg.enemy_banter_enabled !== false) {
+            active = "sert";
+        }
+    }
+    document.querySelectorAll("#preset-row button").forEach((b) => b.classList.toggle("on", b.dataset.id === active));
+}
+
+async function runDiagnostics() {
+    const out = $("diag-result");
+    out.textContent = "Kontrol ediliyor…";
+    try {
+        const d = await api("/api/diagnostics");
+        const parts = [];
+        parts.push(d.cs2_open ? "CS2: açık" : "CS2: kapalı");
+        const g = d.game_voice || {}, dc = d.discord_voice || {};
+        if (g.enabled) parts.push(`Oyun sesi: ${g.running ? "aktif" : (g.error || "bekliyor")}`);
+        if (dc.enabled) parts.push(`Discord: ${dc.running ? "aktif" : (dc.error || "bekliyor")}`);
+        if (d.radar_last && d.radar_last.enemies) parts.push(`Radar: ${d.radar_last.enemies.length} nokta`);
+        out.textContent = parts.join(" · ");
+    } catch (e) {
+        out.textContent = "Kontrol başarısız";
+    }
+}
+
+async function openHistoryModal() {
+    const modal = $("history-modal");
+    const body = $("history-body");
+    modal.classList.remove("hidden");
+    body.innerHTML = "";
+    body.appendChild(el("p", "muted", "Yükleniyor…"));
+    try {
+        lastHistoryData = await api("/api/match/history");
+        renderHistoryModal();
+    } catch (e) {
+        body.innerHTML = "";
+        body.appendChild(el("p", "muted", "Maç geçmişi alınamadı."));
+    }
+}
+
+function renderHistoryModal() {
+    const body = $("history-body");
+    const d = lastHistoryData;
+    body.innerHTML = "";
+    if (!d || !d.matches || !d.matches.length) {
+        body.appendChild(el("p", "muted", "Henüz kayıtlı maç yok. CS2 maçında her el sonunda otomatik kaydedilir."));
+        return;
+    }
+
+    const o = d.overall || {};
+    const st = d.streak || {};
+    const kpis = el("div", "kpi-grid");
+    const addKpi = (lbl, val, sub) => {
+        const card = el("div", "kpi");
+        card.append(el("div", "k-lbl", lbl), el("div", "k-val", val));
+        if (sub) card.appendChild(el("div", "k-sub", sub));
+        kpis.appendChild(card);
+    };
+    addKpi("Toplam Maç", String(d.total || o.matches || 0), o.wins != null ? `${o.wins}G - ${o.losses}M` : "");
+    addKpi("Kazanma", o.winrate != null ? `%${o.winrate}` : "—", st.n >= 2 ? `Seri: ${st.n} ${st.kind === "win" ? "galibiyet" : "mağlubiyet"}` : "");
+    addKpi("Ortalama K/D", o.kd != null ? String(o.kd) : "—", o.hs_pct != null ? `HS %${o.hs_pct}` : "");
+    addKpi("Ortalama ADR", o.adr != null ? String(o.adr) : "—", d.best ? `En iyi: ${d.best.map || "?"} (${d.best.kd})` : "");
+    body.appendChild(kpis);
+
+    const trendEntries = Object.entries(d.trend || {});
+    if (trendEntries.length) {
+        const tr = el("div", "trend-row");
+        tr.appendChild(el("span", "muted", "Son 5 / önceki 5:"));
+        trendEntries.forEach(([k, v]) => {
+            const cls = v > 0 ? "t-badge up" : (v < 0 ? "t-badge down" : "t-badge");
+            const lbl = k === "winrate" ? "Kazanma" : k.toUpperCase();
+            const arrow = v > 0 ? "▲" : (v < 0 ? "▼" : "■");
+            tr.appendChild(el("span", cls, `${lbl} ${arrow} ${v > 0 ? "+" : ""}${v}`));
+        });
+        body.appendChild(tr);
+    }
+
+    const maps = Object.entries(d.by_map || {}).sort((a, b) => (b[1].matches || 0) - (a[1].matches || 0));
+    if (maps.length) {
+        const mc = el("div", "map-chips");
+        const allBtn = el("button", `map-chip${!activeMapFilter ? " on" : ""}`, `Tümü (${d.total})`);
+        allBtn.type = "button";
+        allBtn.addEventListener("click", () => { activeMapFilter = ""; renderHistoryModal(); });
+        mc.appendChild(allBtn);
+        maps.forEach(([name, a]) => {
+            const wr = a.winrate != null ? ` · %${a.winrate}` : "";
+            const btn = el("button", `map-chip${activeMapFilter === name ? " on" : ""}`, `${name} (${a.matches}) K/D ${a.kd}${wr}`);
+            btn.type = "button";
+            btn.addEventListener("click", () => { activeMapFilter = (activeMapFilter === name ? "" : name); renderHistoryModal(); });
+            mc.appendChild(btn);
+        });
+        body.appendChild(mc);
+    }
+
+    const list = el("div", "mh-list");
+    const filtered = (d.matches || []).filter((m) => !activeMapFilter || (m.map || "?") === activeMapFilter);
+    filtered.forEach((m) => {
+        const item = el("div", "mh-item");
+        const top = el("div", "mh-top");
+        const finished = (m.status || "finished") === "finished";
+        const resKey = finished ? (m.result || "inc") : "inc";
+        const resTxt = finished ? ({ win: "G", loss: "M", draw: "B" }[m.result] || "—") : "⏸ Yarım";
+        top.appendChild(el("span", `mh-res ${resKey}`, resTxt));
+        top.appendChild(el("span", "mh-map", `${m.map || "?"}${m.side ? " " + m.side : ""}`));
+        const score = m.score_us != null ? `${m.score_us}-${m.score_them}` : "—";
+        top.appendChild(el("span", "mh-score", score));
+        top.appendChild(el("span", "muted", (m.date || "").slice(5)));
+        const hsTxt = m.hs_pct != null ? ` · HS %${m.hs_pct}` : "";
+        const adrTxt = m.adr != null ? ` · ADR ${m.adr}` : "";
+        top.appendChild(el("span", "mh-stats", `${m.kills || 0}/${m.assists || 0}/${m.deaths || 0} (K/D ${m.kd ?? "—"})${adrTxt}${hsTxt}`));
+        if (m.id) {
+            const del = el("button", "mh-del", "×");
+            del.type = "button";
+            del.title = "Maçı sil";
+            del.addEventListener("click", async (ev) => {
+                ev.stopPropagation();
+                try {
+                    await post("/api/match/history/delete", { id: m.id });
+                    lastHistoryData.matches = lastHistoryData.matches.filter((x) => x.id !== m.id);
+                    openHistoryModal();
+                } catch (err) { toast("Maç silinemedi"); }
+            });
+            top.appendChild(del);
+        }
+        item.appendChild(top);
+
+        const hasDetails = (m.timeline && m.timeline.length) || (m.moments && m.moments.length) || (m.friends && m.friends.length) || (m.teammates && m.teammates.length);
+        if (hasDetails) {
+            const det = el("div", "mh-detail hidden");
+            if (m.timeline && m.timeline.length) {
+                const tl = el("div", "tl-row");
+                m.timeline.forEach((r) => {
+                    const cls = r.endsWith("W") ? "tl-pill w" : (r.endsWith("L") ? "tl-pill l" : "tl-pill");
+                    tl.appendChild(el("span", cls, r));
+                });
+                det.appendChild(tl);
+            }
+            const metaParts = [];
+            if (m.moments && m.moments.length) metaParts.push("Anlar: " + m.moments.map(([lbl, c]) => `${c}× ${lbl}`).join(", "));
+            if (m.friends && m.friends.length) metaParts.push("⭐ Ekip: " + m.friends.join(", "));
+            if (m.teammates && m.teammates.length) metaParts.push("Takım: " + m.teammates.join(", "));
+            if (m.joined_late) metaParts.push("Maça sonradan girildi");
+            if (metaParts.length) det.appendChild(el("div", "", metaParts.join(" · ")));
+            item.appendChild(det);
+            top.addEventListener("click", () => det.classList.toggle("hidden"));
+        }
+        list.appendChild(item);
+    });
+    body.appendChild(list);
 }
 
 async function loadPeople() {
