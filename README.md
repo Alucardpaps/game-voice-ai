@@ -206,3 +206,19 @@ uv run pytest tests -q
 ```
 
 Testler sentetik ses, örnek GSI elleri ve gerçek sohbet satırlarıyla çalışır; gerçek maç kalibrasyonu yerine geçmez.
+
+---
+
+## Otomatik kurulum (ilk açılış)
+
+İlk açılışta uygulama her şeyi kendisi ayarlar ve sonucu bir pencerede gösterir; elle bir şey seçmek gerekmez:
+
+- **Ses:** sanal mikrofon (Voicemod / VB-Cable), kulaklık ve mikrofon seçilir. Sanal mikrofon yoksa pencerede **VB-Cable kur** düğmesi çıkar.
+- **Oyun:** kurulu/çalışan oyun bulunur (CS2 varsa o seçilir).
+- **CS2:** oyunun kendi tuş ayarından bas-konuş ve sohbet tuşu okunur; GSI, sohbet okuma ve makro dosyaları yazılır.
+- **Dil:** Windows diline göre Türkçe / English / Русский (yalnızca ilk kurulumda).
+- **Yapay zeka:** anahtar yoksa ve bilgisayarda Ollama / LM Studio varsa hafif bir yerel model seçilir; yoksa hazır cümlelerle çalışır.
+
+Emin olmadığı ayarı değiştirmez, elle seçtiklerinin üstüne yazmaz. Tekrar çalıştırmak için: **Ayarlar → 🪄 Otomatik kur**.
+
+Sürüm numarası `version.py` içindedir (panelin üstünde görünür).

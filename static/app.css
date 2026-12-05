@@ -291,3 +291,15 @@ textarea { resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* İlk kurulum */
+.setup-steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.setup-steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 4px 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.setup-steps .ic { font-weight: 700; line-height: 20px; text-align: center; }
+.setup-steps li.ok .ic { color: var(--ok); }
+.setup-steps li.bad { border-color: rgba(255,77,109,.45); }
+.setup-steps li.bad .ic { color: var(--bad); }
+.setup-steps li.opt .ic { color: var(--warn); }
+.setup-steps b { display: block; font-size: 13px; }
+.setup-steps .muted { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .setup-steps li { grid-template-columns: 22px 1fr; } .setup-steps li .btn { grid-column: 2; justify-self: start; } }

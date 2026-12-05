@@ -22,6 +22,10 @@ async def lifespan(app: FastAPI):
         AudioEngine.ensure_audio_routing(persist=True)
     except Exception as e:
         print(f"[!] Ses yönlendirmesi ayarlanamadı: {e}")
+    # İlk açılışta her şeyi kendisi ayarlar (kullanıcı panelde sonucu görür)
+    if not load_config().get("setup_done", False):
+        import auto_setup
+        auto_setup.run_in_background(bot_service)
     yield
     bot_service.shutdown()
 
@@ -595,6 +599,40 @@ async def team_voice_status():
         "game": {"enabled": bool(cfg.get("team_voice_listen", False)), **st["game"]},
         "discord": {"enabled": bool(cfg.get("team_voice_discord", False)), **st["discord"]},
     }
+
+@app.get("/api/version")
+async def version_endpoint():
+    from version import __version__
+    return {"version": __version__}
+
+@app.get("/api/setup/status")
+async def setup_status_endpoint():
+    """Son otomatik kurulum raporu. show=True ise panel ilk kurulum penceresini açar."""
+    import auto_setup
+    cfg = load_config()
+    rep = dict(auto_setup.last_report) if auto_setup.last_report else {}
+    rep["show"] = not cfg.get("setup_done", False)
+    rep["running"] = auto_setup._lock.locked()
+    return rep
+
+@app.post("/api/setup/run")
+async def setup_run_endpoint():
+    """Otomatik kurulumu şimdi çalıştırır (ses, oyun, CS2 tuşları/dosyaları, yapay zeka)."""
+    import auto_setup
+    rep = await asyncio.to_thread(auto_setup.run, bot_service, False)
+    bot_service._broadcast({"type": "setup_report", "data": rep})
+    return rep
+
+@app.post("/api/setup/done")
+async def setup_done_endpoint():
+    import auto_setup
+    auto_setup.mark_done()
+    return {"status": "success"}
+
+@app.post("/api/setup/vbcable")
+async def setup_vbcable_endpoint():
+    import auto_setup
+    return await asyncio.to_thread(auto_setup.install_vbcable)
 
 @app.get("/api/footsteps/debug")
 async def footsteps_debug_endpoint(seconds: float = 30.0):

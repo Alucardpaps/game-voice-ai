@@ -7,13 +7,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css?v=7">
+    <link rel="stylesheet" href="/static/app.css?v=8">
 </head>
 <body>
 <div class="app">
     <!-- ÜST BAR: durum + 2 buton -->
     <header class="topbar">
-        <div class="brand">GAMEVOICE <b>AI</b> <span class="ver">1.0</span></div>
+        <div class="brand">GAMEVOICE <b>AI</b> <span class="ver" id="app-version"></span></div>
         <div id="status-badge" class="status status-idle" role="status" aria-live="polite">
             <span class="dot"></span><span id="status-text">Hazır</span>
         </div>
@@ -245,6 +245,10 @@
             <button id="btn-close-settings" class="x" aria-label="Kapat">&times;</button>
         </div>
         <div class="sheet-body">
+            <div class="diag-row">
+                <button type="button" id="btn-auto-setup" class="btn btn-sm">🪄 Otomatik kur</button>
+                <span class="muted">Ses, oyun, CS2 tuşları ve yapay zekayı bilgisayara göre kendisi ayarlar.</span>
+            </div>
             <h4>Yapay zeka</h4>
             <div class="form2">
                 <label class="field"><span>xAI / Grok anahtarı <a href="https://console.x.ai/team/default/api-keys" target="_blank">al ↗</a></span>
@@ -421,7 +425,25 @@
     <iframe id="wheel-frame" title="Eylem çarkı" src="about:blank"></iframe>
 </div>
 
+<!-- İLK KURULUM -->
+<div id="setup-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div class="sheet">
+        <div class="sheet-head">
+            <h2 id="setup-title">🪄 Otomatik kurulum</h2>
+            <button type="button" id="btn-close-setup" class="x" aria-label="Kapat">&times;</button>
+        </div>
+        <div class="sheet-body">
+            <p class="muted" id="setup-intro">Her şeyi senin yerine ayarlıyoruz, bir şey yapmana gerek yok…</p>
+            <ul id="setup-steps" class="setup-steps"></ul>
+        </div>
+        <div class="sheet-foot">
+            <button type="button" id="btn-setup-rerun" class="btn">Tekrar tara</button>
+            <button type="button" id="btn-setup-done" class="btn btn-primary">Hazırım</button>
+        </div>
+    </div>
+</div>
+
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=40"></script>
+<script src="/static/app.js?v=41"></script>
 </body>
 </html>

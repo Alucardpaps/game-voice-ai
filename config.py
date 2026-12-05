@@ -6,6 +6,8 @@ from footstep_detector import DEFAULTS as FOOTSTEP_DEFAULTS
 from voice_listener import DEFAULTS as TEAM_VOICE_DEFAULTS
 
 CONFIG_FILE = app_dir() / "config.json"
+# Bu açılışta config.json yoksa ilk kurulumdur (dil vb. bilgisayara göre otomatik seçilir)
+FRESH_INSTALL = not CONFIG_FILE.exists()
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "gemini_api_key": os.getenv("GEMINI_API_KEY", ""),

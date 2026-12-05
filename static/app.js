@@ -27,6 +27,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     loadSoundboard();
     loadMemes();
     loadDevices();
+    loadVersion();
+    checkSetup();
 });
 
 // ---------------------------------------------------------------- yardımcılar
@@ -123,6 +125,9 @@ function onMessage(m) {
         case "info_skipped": if (m.reason) toast(`ℹ️ ${m.reason}`); break;
         case "gsi_update": setTelemetry(m.telemetry); break;
         case "radar_enemy_spotted": setRadar(m.loc, m.visible); break;
+        case "setup_report":
+            if (m.data) { renderSetup(m.data); if (m.data.show) openSetup(); loadConfig(); }
+            break;
         case "game_changed":
             if (m.game) { applyGame(m.game); loadSoundboard(); toast(`Oyun: ${m.game.name}`); }
             break;
@@ -310,6 +315,20 @@ function bindUi() {
 
     $("btn-match-history").addEventListener("click", openHistoryModal);
     $("btn-close-history").addEventListener("click", () => $("history-modal").classList.add("hidden"));
+    $("btn-close-setup").addEventListener("click", finishSetup);
+    $("btn-setup-done").addEventListener("click", finishSetup);
+    $("btn-setup-rerun").addEventListener("click", runSetup);
+    $("btn-auto-setup").addEventListener("click", () => { $("settings-modal").classList.add("hidden"); openSetup(); runSetup(); });
+    $("setup-steps").addEventListener("click", async (e) => {
+        const b = e.target.closest("[data-setup-action]");
+        if (!b) return;
+        b.disabled = true;
+        try {
+            const r = await post("/api/setup/" + b.dataset.setupAction);
+            toast(r.message || "Tamam");
+        } catch (err) { toast("Başlatılamadı"); }
+        b.disabled = false;
+    });
     $("history-modal").addEventListener("click", (e) => { if (e.target === $("history-modal")) $("history-modal").classList.add("hidden"); });
     $("btn-history-to-chat").addEventListener("click", () => {
         if (lastHistoryData?.text) renderItem({ source: "summary", bot: lastHistoryData.text, time: "" });
@@ -1078,4 +1097,77 @@ function setRadar(loc, visible) {
     const hot = !!(visible && loc);
     $("gsi-radar").classList.toggle("hot", hot);
     $("gsi-radar-val").textContent = hot ? `Radar: ${loc}` : "Radar temiz";
+}
+
+// ---------------------------------------------------------------- sürüm + ilk kurulum
+async function loadVersion() {
+    try { $("app-version").textContent = (await api("/api/version")).version || ""; } catch (e) { /* sürüm yoksa boş kalır */ }
+}
+
+function openSetup() { $("setup-modal").classList.remove("hidden"); }
+
+function renderSetup(rep) {
+    const ul = $("setup-steps");
+    ul.textContent = "";
+    if (!(rep.steps || []).length) {
+        $("setup-intro").textContent = "Her şeyi senin yerine ayarlıyoruz, bir şey yapmana gerek yok…";
+        return;
+    }
+    const bad = (rep.steps || []).filter((s) => !s.ok).length;
+    $("setup-intro").textContent = bad
+        ? `Hazır, ${bad} konu senin bir tıklamanı bekliyor:`
+        : "Her şey ayarlandı. Değiştirmek istersen Ayarlar'dan yapabilirsin.";
+    for (const st of rep.steps || []) {
+        const li = document.createElement("li");
+        li.className = st.ok ? (st.optional ? "opt" : "ok") : "bad";
+        const ic = document.createElement("span");
+        ic.className = "ic";
+        ic.textContent = st.ok ? (st.optional ? "!" : "✓") : "✗";
+        const txt = document.createElement("div");
+        const b = document.createElement("b");
+        b.textContent = st.label;
+        const d = document.createElement("span");
+        d.className = "muted";
+        d.textContent = st.detail;
+        txt.append(b, d);
+        li.append(ic, txt);
+        if (st.action) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm btn-primary";
+            btn.dataset.setupAction = st.action;
+            btn.textContent = st.action_label || "Düzelt";
+            li.append(btn);
+        }
+        ul.append(li);
+    }
+}
+
+async function checkSetup() {
+    try {
+        const rep = await api("/api/setup/status");
+        if (!rep.show) return;
+        renderSetup(rep);
+        openSetup();
+        // Açılıştaki kurulum hâlâ sürüyorsa sonucu gelene kadar bekle
+        if (!(rep.steps || []).length) setTimeout(checkSetup, 1500);
+    } catch (e) { /* kurulum raporu alınamadı: panel normal açılır */ }
+}
+
+async function runSetup() {
+    const btn = $("btn-setup-rerun");
+    btn.disabled = true;
+    renderSetup({ running: true, steps: [] });
+    try {
+        renderSetup(await post("/api/setup/run"));
+        await loadConfig();
+    } catch (e) {
+        $("setup-intro").textContent = "Otomatik kurulum çalışmadı; Ayarlar'dan elle seçebilirsin.";
+    }
+    btn.disabled = false;
+}
+
+async function finishSetup() {
+    $("setup-modal").classList.add("hidden");
+    try { await post("/api/setup/done"); } catch (e) { /* bir sonraki açılışta tekrar sorar */ }
 }
