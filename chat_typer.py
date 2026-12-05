@@ -41,6 +41,22 @@ FUNNY_TURKISH_TEXTS = {
         "Bana bak. Artık kaptan benim.",
         "Kaşık yok. Skill de yok.",
     ],
+    "hamambocegi": [
+        "Aaaaa duktur yok mu duktur, B Site'da adam ölüyor yetişin!",
+        "Lülülülüüü! Deli gömleğini giydik hastane koridorunda rushlıyoruz!",
+        "Divalar yemek yapmaz, erkolar kapatılsın; çantamı alıp B'ye gidiyorum!",
+        "Güneş gözlüğümü taktım kahvemi içiyorum, divalar eco elde entry girmez!",
+        "Gel lan buraya park bankının arkasına, el kol yapma kırarım o antenini!",
+        "Mahalle bizim aslanım, sen kimsin de bizim sokakta AWP çekiyorsun?",
+        "Kulaklıklar takılı fonda Blok3 ve Lvbel C5: abiler şu yayına bi aslan atın!",
+        "Keşfetten gelen böcekler ekrana çift tıklasın, 1000 jetona rushlıyoruz!",
+        "İnşaatın harcını karıyordum ustam, kim A Site duvarına sprey sıktı?",
+        "Berber böcek konuşuyor: kanka yanları kısalt üstler kalsın yakışıklı ölelim!",
+        "Okul güvenliği geldi delikanlı! Kimlik göster, o AK-47 ruhsatlı mı?",
+        "Sırtımda milli forma elimde çay bardağı: Turkroach mehteriyle geliyoruz!",
+        "2balkan4you'nun gururu Turkroach çayını dökmeden one-tap atıyor!",
+        "Patron çıldırdı, bu roundu kaybeden stajyer böceklerin maaşını kesiyorum!",
+    ],
 }
 
 FUNNY_ENGLISH_TEXTS = {
@@ -92,6 +108,15 @@ FUNNY_ENGLISH_TEXTS = {
         "I feel the need... the need for better teammates!",
         "You either die a hero, or live long enough to become the bottom fragger.",
         "I am inevitable."
+    ],
+    "hamambocegi": [
+        "Aaaaa doctor help man dying! Rush B immediately!",
+        "Lulululu! Escaped the asylum in a straitjacket!",
+        "Divas don't cook or defuse, sunglasses on coffee ready!",
+        "Pull up behind the park bench bro, don't wave those antennae at me!",
+        "Send a lion gift to the TikTok stream, Lvbel C5 is blasting!",
+        "School security check! Show ID and drop that unlicensed AWP!",
+        "National jersey on, tea glass in hand: Turkroach Mehter rush!",
     ],
     "series": [
         "I am the one who knocks!",

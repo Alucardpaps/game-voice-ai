@@ -40,7 +40,14 @@ class ConfigModel(BaseModel):
     local_ai_model: Optional[str] = None
     local_ai_fallback: Optional[bool] = None
     local_ai_device: Optional[str] = None
+    local_ai_keep_alive: Optional[int] = None
+    local_ai_ctx: Optional[int] = None
+    local_ai_threads: Optional[int] = None
     reply_mode: Optional[str] = None
+    output_mode: Optional[str] = None
+    tts_prewarm: Optional[bool] = None
+    coach_hints_enabled: Optional[bool] = None
+    radar_voice_callouts: Optional[bool] = None
     xai_model: Optional[str] = None
     selected_persona: Optional[str] = None
     custom_persona_prompt: Optional[str] = None
@@ -57,6 +64,7 @@ class ConfigModel(BaseModel):
     listen_mode: Optional[str] = None
     game_chat_key: Optional[str] = None
     type_hotkey: Optional[str] = None
+    action_wheel_hotkey: Optional[str] = None
     auto_mic_enabled: Optional[bool] = None
     game_ptt_key: Optional[str] = None
     text_output_enabled: Optional[bool] = None
@@ -122,6 +130,7 @@ async def get_config():
 
 @app.post("/api/config")
 async def update_config(model: ConfigModel):
+    prev_cfg = load_config()
     updates = model.model_dump(exclude_unset=True)
     for secret in ("gemini_api_key", "xai_api_key"):
         if updates.get(secret) == "":
@@ -147,10 +156,26 @@ async def update_config(model: ConfigModel):
 
     saved = save_config(updates)
 
+    # Yerel AI modelinden çıkıldıysa ya da model/cihaz değiştiyse eski modeli VRAM'den hemen boşalt
+    prev_model = (prev_cfg.get("local_ai_model") or "").strip()
+    prev_local = (prev_cfg.get("ai_provider") or "auto").lower() == "local"
+    new_provider = (saved.get("ai_provider") or "auto").lower()
+    new_model = (saved.get("local_ai_model") or "").strip()
+    model_changed = prev_model and (new_model != prev_model or (prev_local and new_provider != "local")
+                                    or ("local_ai_device" in updates and updates["local_ai_device"] != prev_cfg.get("local_ai_device")))
+    if model_changed and prev_local:
+        try:
+            import threading
+            from ai_brain import unload_local_model
+            threading.Thread(target=unload_local_model, args=(prev_cfg,), daemon=True).start()
+        except Exception:
+            pass
+
     if any(k in updates for k in ("gemini_api_key", "xai_api_key", "ai_provider", "selected_persona", "xai_model",
-                                  "local_ai_url", "local_ai_model")):
+                                  "local_ai_url", "local_ai_model", "local_ai_fallback", "local_ai_device")):
         bot_service.brain.reload_client()
-    if any(k in updates for k in ("hotkey", "listen_mode", "type_hotkey", "text_toggle_hotkey", "language_toggle_hotkey", "voice_toggle_hotkey", "ai_macro_keys_enabled")):
+        bot_service._broadcast({"type": "provider_changed", "provider": bot_service.brain.active_provider()})
+    if any(k in updates for k in ("hotkey", "listen_mode", "type_hotkey", "action_wheel_hotkey", "text_toggle_hotkey", "language_toggle_hotkey", "voice_toggle_hotkey", "ai_macro_keys_enabled")):
         bot_service.hotkey.reload()
     if "auto_mic_enabled" in updates:
         bot_service.auto_mic_enabled = bool(updates["auto_mic_enabled"])
@@ -214,7 +239,43 @@ async def api_match_history():
     """Kayıtlı maçlar (en yeni önce), genel ortalama, son 5 / önceki 5 trendi ve panel metni."""
     import match_history
     lang = (load_config().get("ai_language") or "tr").lower()
-    return {**match_history.stats(), "text": match_history.text(lang)}
+    return {**match_history.stats(limit=40), "text": match_history.text(lang)}
+
+
+class MatchDeleteModel(BaseModel):
+    id: str
+
+
+@app.post("/api/match/history/delete")
+async def api_match_history_delete(body: MatchDeleteModel):
+    import match_history
+    return {"ok": match_history.delete(body.id)}
+
+
+@app.post("/api/match/history/clear")
+async def api_match_history_clear():
+    import match_history
+    return {"ok": True, "removed": match_history.clear()}
+
+
+@app.get("/api/diagnostics")
+async def api_diagnostics():
+    """Panel tanılama özeti: CS2 penceresi, radar, takım/Discord sesi ve aktif AI sağlayıcı."""
+    from cs2_radar_scanner import radar_scanner
+    cfg = load_config()
+    rect = radar_scanner.get_cs2_client_rect()
+    st = bot_service.tracker.team_voice_status
+    return {
+        "provider": bot_service.brain.active_provider(),
+        "active_game": cfg.get("active_game", "generic"),
+        "cs2_open": rect is not None,
+        "client_rect": rect,
+        "radar_enabled": bool(cfg.get("radar_enabled", True)),
+        "radar_error": radar_scanner.last_error,
+        "radar_last": radar_scanner.last_result or {},
+        "game_voice": {"enabled": bool(cfg.get("team_voice_listen", False)), **st["game"]},
+        "discord_voice": {"enabled": bool(cfg.get("team_voice_discord", False)), **st["discord"]},
+    }
 
 
 class PersonModel(BaseModel):
@@ -303,6 +364,69 @@ async def api_tones():
         "areas": [{"id": a, "label": tone_mod.AREA_LABELS[a], "value": (cfg.get(f"tone_{a}") or "auto"),
                    "effective": tone_mod.tone_for(a, cfg)} for a in tone_mod.AREAS],
     }
+
+
+@app.get("/api/personas")
+async def api_personas():
+    import personas
+    return {"personas": personas.grouped_options()}
+
+
+class MemePlayModel(BaseModel):
+    id: str = ""
+    query: str = ""
+
+
+class MemeDownloadModel(BaseModel):
+    url: str
+    title: str = ""
+    category: str = "downloaded"
+    play: bool = True
+
+
+@app.get("/api/memes")
+async def api_memes(category: str = ""):
+    import meme_audio
+    return {"memes": meme_audio.list_memes(category)}
+
+
+@app.get("/api/memes/file/{meme_id}")
+async def api_meme_file(meme_id: str):
+    import meme_audio
+    p = meme_audio.get_meme_path(meme_id)
+    if not p or not p.exists():
+        raise HTTPException(status_code=404, detail="Meme sesi bulunamadı")
+    media = "audio/wav" if p.suffix.lower() == ".wav" else "audio/mpeg"
+    return FileResponse(str(p), media_type=media)
+
+
+@app.post("/api/memes/play")
+async def api_meme_play(model: MemePlayModel):
+    key = (model.id or model.query or "").strip()
+    asyncio.create_task(bot_service.play_meme(key, force=True))
+    return {"status": "success", "query": key}
+
+
+@app.get("/api/memes/search")
+async def api_meme_search(q: str = ""):
+    import meme_audio
+    try:
+        results = await asyncio.to_thread(meme_audio.search_online, q, 12)
+        return {"ok": True, "results": results}
+    except Exception as e:
+        return {"ok": False, "results": [], "error": str(e)}
+
+
+@app.post("/api/memes/download")
+async def api_meme_download(model: MemeDownloadModel):
+    import meme_audio
+    try:
+        entry = await asyncio.to_thread(meme_audio.download_meme, model.url, model.title, model.category)
+        if model.play:
+            asyncio.create_task(bot_service.play_meme(entry["id"], auto_download=False, force=True))
+        return {"ok": True, "meme": entry}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/api/history")
 async def get_history():
@@ -664,10 +788,28 @@ async def wheel_page():
 class WheelFireModel(BaseModel):
     kind: str
 
+
+class WheelPageModel(BaseModel):
+    page: Optional[str] = None
+
+
 @app.get("/api/wheel/items")
 async def api_wheel_items():
-    from action_wheel_bridge import WHEEL_ITEMS
-    return {"items": WHEEL_ITEMS}
+    from action_wheel_bridge import WHEEL_ITEMS, MEME_WHEEL_ITEMS, ROACH_WHEEL_ITEMS, WHEEL_PAGES, action_wheel_bridge
+    return {
+        "items": WHEEL_ITEMS,
+        "meme_items": MEME_WHEEL_ITEMS,
+        "roach_items": ROACH_WHEEL_ITEMS,
+        "pages": WHEEL_PAGES,
+        "page": action_wheel_bridge.page,
+    }
+
+
+@app.post("/api/wheel/page")
+async def api_wheel_page(model: WheelPageModel):
+    from action_wheel_bridge import action_wheel_bridge
+    page = action_wheel_bridge.set_page(model.page) if model.page else action_wheel_bridge.toggle_page()
+    return {"status": "success", "page": page}
 
 @app.post("/api/wheel/fire")
 async def api_wheel_fire(model: WheelFireModel):

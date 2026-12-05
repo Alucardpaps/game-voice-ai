@@ -50,16 +50,55 @@ function setRadar(loc, visible) {
     $("hud-radar-text").textContent = hot ? `RADAR · ${loc}` : "Radar temiz";
 }
 
+const bombLive = { state: "", loc: "", left: null, at: 0 };
+function updateBombChip() {
+    const bomb = $("chip-bomb");
+    if (!bomb) return;
+    if (bombLive.state === "planted" || bombLive.state === "defusing") {
+        let secs = null;
+        if (bombLive.left != null) {
+            secs = Math.max(0, Math.round(bombLive.left - (Date.now() - bombLive.at) / 1000));
+        }
+        const prefix = bombLive.state === "defusing" ? "ÇÖZ" : "C4";
+        const locPart = bombLive.loc ? ` ${bombLive.loc}` : "";
+        const timePart = secs != null ? ` · ${secs}s` : "";
+        bomb.textContent = `${prefix}${locPart}${timePart}`.trim();
+        bomb.classList.toggle("urgent", secs != null && secs <= 10);
+        bomb.classList.remove("hidden");
+    } else {
+        bomb.classList.remove("urgent");
+        bomb.classList.add("hidden");
+    }
+}
+setInterval(() => {
+    if (bombLive.state === "planted" || bombLive.state === "defusing") updateBombChip();
+}, 500);
+
 function setTelemetry(t) {
     if (!t) return;
     if (t.map) {
-        const m = String(t.map).replace(/^de_|^cs_/, "").toUpperCase();
+        const m = String(t.map).replace(/^de_|^cs_|^ar_/, "").toUpperCase();
         const side = t.team ? ` · ${String(t.team).toUpperCase()}` : "";
-        $("hud-game").textContent = `${m}${side}`;
+        const score = (t.score_us != null && t.score_them != null && !["deathmatch", "armsrace"].includes(t.mode))
+            ? ` ${t.score_us}-${t.score_them}` : "";
+        $("hud-game").textContent = `${m}${side}${score}`;
     }
     const loc = $("chip-loc");
     if (t.loc && t.loc !== "—") { loc.textContent = t.loc; loc.classList.remove("hidden"); }
     else loc.classList.add("hidden");
+
+    const moneyEl = $("chip-money");
+    if (moneyEl) {
+        if (t.phase === "freezetime" && t.money !== undefined && t.map) {
+            moneyEl.textContent = `${t.money}$`;
+            moneyEl.classList.remove("hidden");
+        } else if (t.kills !== undefined && t.deaths !== undefined && t.map) {
+            moneyEl.textContent = `${t.kills}/${t.deaths}`;
+            moneyEl.classList.remove("hidden");
+        } else {
+            moneyEl.classList.add("hidden");
+        }
+    }
 
     const hp = $("chip-hp");
     if (t.health !== undefined && t.health !== null && t.map) {
@@ -69,9 +108,15 @@ function setTelemetry(t) {
         hp.classList.toggle("low", v <= 25);
         hp.classList.remove("hidden");
     }
-    const bomb = $("chip-bomb");
-    if (t.bomb === "planted") { bomb.textContent = `C4 ${t.bomb_loc || ""}`.trim(); bomb.classList.remove("hidden"); }
-    else bomb.classList.add("hidden");
+    bombLive.state = t.bomb || "";
+    bombLive.loc = t.bomb_loc || "";
+    if (t.bomb_left != null) {
+        bombLive.left = Number(t.bomb_left);
+        bombLive.at = Date.now();
+    } else {
+        bombLive.left = null;
+    }
+    updateBombChip();
     if (t.radar_enemy !== undefined) setRadar(t.radar_enemy, !!t.radar_enemy);
 }
 
@@ -112,7 +157,7 @@ function connect() {
     ws.onclose = () => setTimeout(connect, 1500);
 }
 
-document.querySelectorAll("#hud-macros button").forEach((btn) => {
+document.querySelectorAll("#hud-macros button[data-action]").forEach((btn) => {
     btn.addEventListener("click", async (e) => {
         e.stopPropagation();
         try {
@@ -120,6 +165,18 @@ document.querySelectorAll("#hud-macros button").forEach((btn) => {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ action: btn.dataset.action }),
+            });
+        } catch (err) {}
+    });
+});
+document.querySelectorAll("#hud-macros button[data-cs2-info]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        try {
+            await fetch("/api/cs2/info", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ kind: btn.dataset.cs2Info }),
             });
         } catch (err) {}
     });

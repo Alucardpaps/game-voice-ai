@@ -33,6 +33,7 @@ PERSONA_TO_TONE = {"grok": "sert", "argo": "argo", "troll": "esprili", "tryhard"
 
 # Alan başına ek olasılığı: infolar sık gelir, her birine ek eklemek spam olur
 _RATE = {"info": 0.55, "praise": 1.0, "chat": 0.8, "banter": 1.0}
+_CHARACTER_TONES: set = set()   # personas.py tarzları (ön ekleri daha seyrek)
 
 # ton -> dil -> alan -> ("ön"|"son", ek listesi)
 _FLAVOR: Dict[str, Dict[str, Dict[str, List[tuple]]]] = {
@@ -114,6 +115,22 @@ _FLAVOR: Dict[str, Dict[str, Dict[str, List[tuple]]]] = {
     "sade": {},
 }
 
+try:
+    from personas import EXTENDED_PERSONAS as _EXT_PERSONAS
+    for _pid, _pspec in _EXT_PERSONAS.items():
+        TONES[_pid] = {
+            "label": _pspec["label"],
+            "group": _pspec["group"],
+            "persona": _pid,
+            "spice": _pspec.get("spice", "normal"),
+        }
+        PERSONA_TO_TONE[_pid] = _pid
+        if _pspec.get("flavor"):
+            _FLAVOR[_pid] = _pspec["flavor"]
+        _CHARACTER_TONES.add(_pid)
+except Exception:
+    pass
+
 _recent: Dict[str, deque] = {}
 
 
@@ -143,7 +160,10 @@ def stylize(text: str, area: str, lang: str, tone: str, rate: Optional[float] = 
         return text
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     pool = _FLAVOR.get(tone, {}).get(lang, {}).get(area) or []
-    if not pool or random.random() > (_RATE.get(area, 1.0) if rate is None else rate):
+    r = _RATE.get(area, 1.0) if rate is None else rate
+    if rate is None and tone in _CHARACTER_TONES:
+        r *= 0.5  # karakter ön ekleri ("JARVIS taradı:") her cümlede olmasın
+    if not pool or random.random() > r:
         return text
     key = f"{tone}:{lang}:{area}"
     rec = _recent.setdefault(key, deque(maxlen=max(1, len(pool) - 1)))

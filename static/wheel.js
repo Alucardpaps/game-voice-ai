@@ -1,13 +1,14 @@
-// GameVoice AI — Eylem Çarkı (tek sayfa, 8 dilim)
-// Eylemler sunucudan gelir (/api/wheel/items -> action_wheel_bridge.WHEEL_ITEMS).
-// Oyunda: Alt+Z ile açılır, fareyle yön + tık ya da 1–8. Panelde: iframe içinde (?embed=1).
+// GameVoice AI — Dairesel Eylem & Meme Çarkı (tek sayfa, 2 mod x 8 dilim)
+// Eylemler sunucudan gelir (/api/wheel/items -> action_wheel_bridge.WHEEL_PAGES).
+// Oyunda: seçili kısayol (varsayılan F2) ile açılır, fareyle tık ya da 1–8; Tab/0 veya
+// merkezdeki düğme ile TAKTİK <-> MEME çarkı arasında geçiş yapılır.
 (function () {
     "use strict";
     const EMBED = /embed=1/.test(location.search) || window.parent !== window;
     const PREVIEW = !location.host || location.port === "8765"; // statik önizleme
 
-    // Sunucuya ulaşılamazsa (statik önizleme) kullanılan kopya
-    let ITEMS = [
+    // Sunucuya ulaşılamazsa (statik önizleme) kullanılan yedek kopya
+    const DEFAULT_TACTIC = [
         { kind: "enemy", label: "DÜŞMAN", sub: "Radardaki yer", desc: "Radarda görünen düşmanı takıma yazar", c: "#ff4d6d", icon: "i-enemy" },
         { kind: "clear", label: "TEMİZ", sub: "Burası boş", desc: "Bulunduğun yerin temiz olduğunu yazar", c: "#34d399", icon: "i-clear" },
         { kind: "rotate", label: "ROTATE", sub: "Yardıma gelin", desc: "Takımı yardıma çağırır", c: "#38bdf8", icon: "i-rotate" },
@@ -17,12 +18,41 @@
         { kind: "excuse", label: "BAHANE", sub: "Öldüm ama…", desc: "Ölümün için komik bahane", c: "#a78bfa", icon: "i-shrug" },
         { kind: "hype", label: "GAZ VER", sub: "Takımı coştur", desc: "Takımı gazlayan kısa cümle", c: "#4ade80", icon: "i-mega" },
     ];
+    const DEFAULT_MEME = [
+        { kind: "meme:hamam_bocegi", label: "BÖCEK", sub: "Hamamböceği", desc: "Meşhur Türkçe hamamböceği sesi", c: "#f97316", icon: "i-roach" },
+        { kind: "meme:burasi_karisacak", label: "KARIŞACAK", sub: "Vaziyet alın", desc: "Burası karışacak vaziyet alın!", c: "#ff4d6d", icon: "i-fire" },
+        { kind: "meme:bastim_wallahi", label: "BASTIM!", sub: "Wallahi bastım", desc: "Bastım wallahi bastım!", c: "#fb923c", icon: "i-bolt" },
+        { kind: "meme:aglama_oyna", label: "AĞLAMA", sub: "Hadi oyna", desc: "Ağlama hadi oyna!", c: "#22d3ee", icon: "i-reply" },
+        { kind: "meme:memati_alakadar", label: "ALAKADAR", sub: "Memati racon", desc: "Seni hiç alakadar etmez!", c: "#facc15", icon: "i-skull" },
+        { kind: "meme:recep_gulus", label: "RECEP", sub: "Kahkaha", desc: "Recep İvedik gülüş efekti", c: "#a78bfa", icon: "i-laugh" },
+        { kind: "meme:gollum_precious", label: "GOLLUM", sub: "My precious", desc: "Gollum: Kıymetlimisss!", c: "#ec4899", icon: "i-ring" },
+        { kind: "meme:random", label: "RASTGELE", sub: "Sürpriz meme", desc: "Kütüphaneden rastgele bir meme çalar", c: "#4ade80", icon: "i-shuffle" },
+    ];
+    const DEFAULT_ROACH = [
+        { kind: "meme:doktur_yokmu", label: "DUKTUR!", sub: "Hastane yatağı", desc: "Aaaaa duktur yok mu duktur, adam ölüyor!", c: "#ef4444", icon: "i-skull" },
+        { kind: "meme:mirac_lulululu", label: "LÜLÜLÜLÜ", sub: "Deli gömleği", desc: "Akıl hastanesi koridorunda lülülülü zıplama!", c: "#22d3ee", icon: "i-rush" },
+        { kind: "meme:lvbel_c5", label: "BÖCEK RAP", sub: "Lvbel C5 yayın", desc: "Kulaklıklı TikTok canlı yayın rap parodisi!", c: "#a78bfa", icon: "i-note" },
+        { kind: "meme:mehter_turkroach", label: "TURKROACH", sub: "Mehter & çay 🇹🇷", desc: "Milli forma + çay bardağı mehter marşı!", c: "#ff4d6d", icon: "i-trophy" },
+        { kind: "meme:hamam_bocegi", label: "BÖCEK!", sub: "Klasik ses", desc: "Meşhur Türkçe 'Hamam böceğiğ!' sesi!", c: "#f97316", icon: "i-roach" },
+        { kind: "roach_say:kavga", label: "KAVGA!", sub: "Mahalle atarı", desc: "Park bankı el-kol sallamalı mahalle kavgası!", c: "#fb923c", icon: "i-fire" },
+        { kind: "roach_say:diva", label: "DİVA", sub: "Erkolar kapat!", desc: "Divalar yemek yapmaz, erkolar kapatılsın!", c: "#ec4899", icon: "i-hold" },
+        { kind: "roach_say:meslek", label: "USTA/PATRON", sub: "Meslek skeci", desc: "İnşaat ustası, berber, okul güvenliği!", c: "#4ade80", icon: "i-shrug" },
+    ];
+    const PAGE_ORDER = ["tactic", "meme", "roach"];
+
+    let PAGES = { tactic: DEFAULT_TACTIC, meme: DEFAULT_MEME, roach: DEFAULT_ROACH };
+    let currentPage = "tactic";
+    let ITEMS = PAGES.tactic;
 
     const NS = "http://www.w3.org/2000/svg";
-    const C = 280, R_OUT = 258, R_IN = 112, GAP = 1.6;
+    const C = 280, R_OUT = 258, R_IN = 116, GAP = 1.6;
     const svgSectors = document.getElementById("sectors");
     const wheel = document.getElementById("wheel");
     const hub = document.getElementById("hub");
+    const pageSwitch = document.getElementById("page-switch");
+    const btnTactic = document.getElementById("btn-page-tactic");
+    const btnMeme = document.getElementById("btn-page-meme");
+    const btnRoach = document.getElementById("btn-page-roach");
     const hubTitle = document.getElementById("hub-title");
     const hubDesc = document.getElementById("hub-desc");
     const hubKey = document.getElementById("hub-key");
@@ -79,13 +109,45 @@
         applyLive();
     }
 
+    function setPage(page, { sync = true, animate = true } = {}) {
+        const next = PAGE_ORDER.includes(page) ? page : "tactic";
+        const changed = next !== currentPage;
+        currentPage = next;
+        ITEMS = (PAGES[next] && PAGES[next].length)
+            ? PAGES[next]
+            : (next === "roach" ? DEFAULT_ROACH : (next === "meme" ? DEFAULT_MEME : DEFAULT_TACTIC));
+        wheel.dataset.page = next;
+        btnTactic?.classList.toggle("on", next === "tactic");
+        btnMeme?.classList.toggle("on", next === "meme");
+        btnRoach?.classList.toggle("on", next === "roach");
+        if (animate && changed) {
+            wheel.classList.remove("flip");
+            void wheel.offsetWidth;
+            wheel.classList.add("flip");
+        }
+        render();
+        if (sync && !PREVIEW) {
+            fetch("/api/wheel/page", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ page: next }),
+            }).catch(() => {});
+        }
+    }
+
     function setActive(i) {
         if (i === activeIdx) return;
         activeIdx = i;
         sectorEls.forEach((g, k) => g.classList.toggle("active", k === i));
         if (i < 0) {
-            hubTitle.textContent = "EYLEM ÇARKI";
-            hubDesc.innerHTML = "Yöne çek + tıkla<br>ya da <b>1–8</b>";
+            const titles = { tactic: "EYLEM ÇARKI", meme: "MEME ÇARKI", roach: "HAMAMBÖCEĞİ" };
+            const hints = {
+                tactic: "Tıkla veya <b>1–8</b> · <b>Tab</b>: Meme",
+                meme: "Tıkla veya <b>1–8</b> · <b>Tab</b>: Böcek",
+                roach: "Türk Böcek · <b>1–8</b> · <b>Tab</b>: Taktik",
+            };
+            hubTitle.textContent = titles[currentPage] || "EYLEM ÇARKI";
+            hubDesc.innerHTML = hints[currentPage] || hints.tactic;
             hubKey.textContent = "";
             hub.style.removeProperty("--hub-c");
         } else {
@@ -103,16 +165,33 @@
         const scale = r.width / 560;
         const dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
         const dist = Math.hypot(dx, dy) / scale;
-        if (dist < R_IN * 0.7) return -1;
+        if (dist < R_IN * 0.72) return -1;
         let deg = Math.atan2(dx, -dy) * 180 / Math.PI;
         if (deg < 0) deg += 360;
         return Math.round(deg / step()) % ITEMS.length;
     }
 
+    pageSwitch?.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+    });
+    btnTactic?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setPage("tactic");
+    });
+    btnMeme?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setPage("meme");
+    });
+    btnRoach?.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setPage("roach");
+    });
+
     // pointerdown tek yerden: hem fare hem dokunmatik; dilim üzerindeki click ayrıca dinlenmez
     window.addEventListener("pointermove", (e) => setActive(pickFromPoint(e.clientX, e.clientY)));
     window.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
+        if (pageSwitch && pageSwitch.contains(e.target)) return;
         if (hub.contains(e.target)) { closeWheel(); return; }
         const i = pickFromPoint(e.clientX, e.clientY);
         if (i >= 0) { e.preventDefault(); fire(i); }
@@ -160,6 +239,12 @@
     window.addEventListener("contextmenu", (e) => { e.preventDefault(); closeWheel(); });
     window.addEventListener("keydown", (e) => {
         if (e.key === "Escape") { closeWheel(); return; }
+        if (e.key === "Tab" || e.key === "0" || e.code === "Numpad0") {
+            e.preventDefault();
+            const nextIdx = (PAGE_ORDER.indexOf(currentPage) + 1) % PAGE_ORDER.length;
+            setPage(PAGE_ORDER[nextIdx]);
+            return;
+        }
         const k = e.code && e.code.startsWith("Numpad") ? e.code.slice(6) : e.key;
         const n = parseInt(k, 10);
         if (n >= 1 && n <= ITEMS.length) { e.preventDefault(); fire(n - 1); }
@@ -183,8 +268,8 @@
             const g = sectorEls[i];
             if (!g) return;
             const sub = g.querySelector("[data-sub]");
-            if (sub) sub.textContent = it.kind === "bomb" && left != null ? `${live.bombLoc || "Kuruldu"} · ${left} sn` : it.sub;
-            g.classList.toggle("urgent", it.kind === "bomb" && left != null && left <= 10);
+            if (sub) sub.textContent = (currentPage === "tactic" && it.kind === "bomb" && left != null) ? `${live.bombLoc || "Kuruldu"} · ${left} sn` : it.sub;
+            g.classList.toggle("urgent", currentPage === "tactic" && it.kind === "bomb" && left != null && left <= 10);
         });
     }
     setInterval(() => { if (bombLeftNow() != null) applyLive(); }, 500);
@@ -217,6 +302,7 @@
                 if (m.type === "init" && m.telemetry) onTelemetry(m.telemetry);
                 else if (m.type === "radar_enemy_spotted") setRadar(m.loc, m.visible);
                 else if (m.type === "gsi_update") onTelemetry(m.telemetry);
+                else if (m.type === "wheel_page" && m.page) setPage(m.page, { sync: false, animate: true });
             } catch (e) {}
         };
         ws.onclose = () => setTimeout(connect, 2000);
@@ -227,7 +313,15 @@
     connect();
     if (!PREVIEW) {
         fetch("/api/wheel/items").then((r) => r.json()).then((d) => {
-            if (d && Array.isArray(d.items) && d.items.length) { ITEMS = d.items; render(); }
+            if (!d) return;
+            if (d.pages && typeof d.pages === "object") {
+                if (Array.isArray(d.pages.tactic) && d.pages.tactic.length) PAGES.tactic = d.pages.tactic;
+                if (Array.isArray(d.pages.meme) && d.pages.meme.length) PAGES.meme = d.pages.meme;
+                if (Array.isArray(d.pages.roach) && d.pages.roach.length) PAGES.roach = d.pages.roach;
+            } else if (Array.isArray(d.items) && d.items.length) {
+                PAGES.tactic = d.items;
+            }
+            setPage(PAGE_ORDER.includes(d.page) ? d.page : "tactic", { sync: false, animate: false });
         }).catch(() => {});
     }
     if (/demo=1/.test(location.search)) {

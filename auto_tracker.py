@@ -1256,12 +1256,19 @@ class AutoGameTracker:
                 else:
                     prompt = (f"Oyuncu '{sender}' CS2 genel sohbetine şunu yazdı: '{msg}'. Genel sohbete 3-10 kelimelik esprili ve "
                               "konuya uygun bir cevap yaz. Konum, para ya da yapmadığın bir eylem uydurma.")
-                prompt = f"{prompt}\n{cs2_context.chat_facts(ctx, sender, lang)}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}"
+                prompt = f"{prompt}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}\nDurum: {cs2_context.chat_facts(ctx, sender, lang)}"
                 if memory:
                     prompt = f"{prompt}\n{memory}"
+                prompt = f"{prompt}\n{cs2_context.REPLY_HINT.get(lang, cs2_context.REPLY_HINT['tr'])}"
                 try:
                     raw_reply = await asyncio.wait_for(
-                        self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("banter", config)), timeout=7.0)
+                        self.bot.brain.generate_response(
+                            prompt,
+                            persona=tone_mod.persona_for("banter", config),
+                            remember_as=f"{sender} (all): {msg}",
+                        ),
+                        timeout=7.0,
+                    )
                 except asyncio.TimeoutError:
                     raw_reply = ""
             else:
@@ -1279,11 +1286,17 @@ class AutoGameTracker:
                     prompt = f"{prompt}\n{memory}"
                 try:
                     raw_reply = await asyncio.wait_for(
-                        self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", config)), timeout=7.0)
+                        self.bot.brain.generate_response(
+                            prompt,
+                            persona=tone_mod.persona_for("chat", config),
+                            remember_as=f"{sender}: {msg}",
+                        ),
+                        timeout=7.0,
+                    )
                 except asyncio.TimeoutError:
                     raw_reply = ""
             reply = cs2_context.humanize_chat(strip_name_prefix(raw_reply or ""), lang)
-            if reply and cs2_context.echoes(reply, msg):
+            if reply and (cs2_context.echoes(reply, msg) or cs2_context.repeats_recent(reply)):
                 print(f"[Sohbet] tekrar eden cevap atıldı: {reply!r}")
                 reply = ""  # karşının lafını geri yapıştırma
             if not reply and (flame or is_enemy_or_all):
@@ -1404,7 +1417,13 @@ class AutoGameTracker:
         prompt = f"{text}\n({flow})" if flow else text
         try:
             return await asyncio.wait_for(
-                self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", cfg)), timeout=7.0) or ""
+                self.bot.brain.generate_response(
+                    prompt,
+                    persona=tone_mod.persona_for("chat", cfg),
+                    remember_as=text,
+                ),
+                timeout=7.0,
+            ) or ""
         except asyncio.TimeoutError:
             return ""
 
@@ -1654,7 +1673,7 @@ class AutoGameTracker:
             bomb_loc = self.last_gsi_state.get("bomb_loc", "") or ""
         round_phase = round_info.get("phase", "")
         win_team = round_info.get("win_team", "")
-        map_name = map_info.get("name", "")
+        map_name = map_info.get("name") or self.last_gsi_state.get("map", "")
         round_num = map_info.get("round", self.last_gsi_state.get("round", 0))
 
         snapshot = {
@@ -1810,7 +1829,7 @@ class AutoGameTracker:
         if current_health > 0 and round_phase == "live" and (my_weapon or my_round_dmg is not None):
             self.shots.update(my_weapon, my_round_dmg, now)
             if my_round_dmg is not None:
-                self._round_dmg = my_round_dmg
+                self._round_dmg = max(self._round_dmg, my_round_dmg)
         prev_enemies_alive = self.last_gsi_state.get("alive_enemies_count", 0)
         if round_phase == "live" and not self._first_blood_announced and len(alive_enemies) < prev_enemies_alive:
             self._first_blood_announced = True  # ilk kan oldu (genel duyuru yapılmaz, gevezelikti)
@@ -2001,7 +2020,7 @@ class AutoGameTracker:
             tip = cs2_context.bomb_site_tip(map_name, my_team, bomb_loc, lang) if bomb_loc else ""
             if tip:
                 event_text = tip  # haritaya özel retake / post-plant planı genel cümleden daha işe yarar
-            elif not known_site and cs2_gameplay.side_key(my_team) == "CT":
+            elif not bomb_loc and cs2_gameplay.side_key(my_team) == "CT":
                 # Konum bilinmiyor: kendi yerimizi bomba yeri diye söyleme
                 event_text = {"tr": "Bomba kuruldu, site belli değil; sese ve radara göre birlikte dönün.",
                               "en": "Bomb's down, site unknown; rotate together on sound and radar.",
@@ -2152,6 +2171,7 @@ class AutoGameTracker:
                 "radar_enemy": self.last_radar_enemy_loc if (now - self.last_radar_enemy_time < 5.0) else "",
                 "team": my_team,
                 "round": round_num,
+                "phase": round_phase,
                 "map": map_name,
                 "spectating": spectated_name,
                 "event": action_type or "LIVE",

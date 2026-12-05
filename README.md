@@ -46,7 +46,7 @@ Paketlemek için `build_exe.bat` (çıktı `EXE\GameVoiceAI.exe`). Kod değişin
 | Bölüm | İş |
 | --- | --- |
 | Sohbet | Yaz ya da 🎤 ile konuş, AI anında cevaplasın. **Aynen söyle**: yazdığın okunur. **Oyuna**: cevap oyun sohbetine de yazılır. |
-| Cevap tarzı | Başlıklara ayrılmış: **Sert** (küfürlü) · **Eğlenceli** (komik argo, esprili) · **Ciddi** (IGL, koç, robot) · Özel |
+| Cevap tarzı | Başlıklara ayrılmış: **Sert** (küfürlü) · **Eğlenceli** (komik argo, esprili) · **Ciddi** (IGL, koç, robot) · **Kimlik** (Kadın, E-Girl, Ağır Abi, Non-Binary, Femboy) · **Karakterler** (Tony Stark, Gollum, Yoda, Gandalf, Gimli, Dr. Strange, Thanos, Anime Kızı, Jim Carrey, Deadpool, Vader vb.) · **Meme** (Hamamböceği, Türkçe Meme) · Özel |
 | 🎚️ Ton başlıkları | Sohbet, İnfo, Övgü ve Rakibe laf için ayrı ton (ör. sohbet sert, info ciddi). "Ana tarz" üstteki seçimi izler; "Sade" ek eklemez. Ton bilgiyi değiştirmez, ağzı değiştirir. |
 | 🔊 Sesli cevap / 💬 Oyuna yaz | Cevaplar mikrofondan söylensin / oyun sohbetine yazılsın (F6 / F8) |
 | 🎮 Oyun sesini dinle / 🎧 Discord'u dinle | Takım arkadaşlarının konuşmasını duyup cevap verir (aşağıya bakın) |
@@ -107,11 +107,15 @@ Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot
 | Komut | İş |
 | --- | --- |
 | bot sus / bot konuş | 2 dk gereksiz yorum yok / tekrar konuş |
+| bot ses kapat / aç | Sesli cevabı kapat / aç |
 | bot info kapat / aç | Otomatik radar infosu |
 | bot yazı kapat / aç | Oyuna yazma |
-| bot tarzı sert / argo / esprili / ciddi / koç / robot | Cevap tarzı |
+| bot ekonomi aç / kapat | El başı para infosu |
+| bot dalaşma aç / kapat | Rakiple dalaşma |
+| bot tarzı sert / argo / esprili / ciddi / koç / robot / tony stark / yoda / gollum / hamamböceği | Cevap tarzı ve karakter sesi |
+| bot meme <isim> | İndirilmiş (veya internetten bulunan) meme sesini çal |
 | bot dili türkçe / ingilizce / rusça | Dil |
-| bot özet | Maç özetini panele getir |
+| bot özet / bot geçmiş / bot temizle | Maç özeti, geçmişi veya sohbet temizleme |
 | bot mod rekabetçi / eğlence / sert / sessiz | Hızlı profil |
 | bot kalibrasyon başlat / durdur | Kalibrasyon kaydı |
 
@@ -130,6 +134,12 @@ Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot
 
 - **Hazır sesler** bölümünden en fazla 20 kendi cümleni ekleyip tek tıkla söyletebilirsin.
 - Takım sohbetinde ya da sesinde 2 dakikada 3+ sinirli mesaj gelirse bot (5 dakikada en fazla bir kez) sakinleştirici kısa bir cümle yazar/söyler; "bot sus" dendiyse susar.
+
+## Konuşma kimliği ve tarzlar
+
+**Ayarlar → 🪪 Konuşma kimliği:** takma ad, nasıl biri olduğu, ara sıra kullandığı hitaplar ve asla kullanmayacağı kelimeler. Her AI isteğine kısa bir kimlik kartı olarak eklenir; böylece her cevapta aynı kişi gibi konuşur. Kimlik ve Karakter tarzlarının (Kadın Oyuncu, Tony Stark, Thanos…) her birinde "nasıl biri" açıklaması var; imza sözü ara sıra kullanılır, her cümleye yapıştırılmaz.
+
+Oyun sohbetine yazılan cevaplar gerçek oyuncu gibidir: tırnak ve ünlem yok, küçük harf, kısa. Karşının mesajını tekrar eden ya da az önce yazılanın aynısı olan cevap atılmaz; bot/hile suçlamasına skora dayalı kısa cevap verilir.
 
 ## Tanıdıklar ve ekip arkadaşları
 
@@ -164,7 +174,7 @@ Oyunu **borderless windowed** çalıştırın; tam ekran HUD'u ve çarkı keser.
 | --- | --- |
 | Caps Lock | Bas-konuş |
 | Ş / J / K / I | Cevap ver / laf sok / bahane / gaz ver |
-| Alt+Z | Eylem çarkı (yön + tık ya da 1–8; çark açıkken 1–8 oyuna gitmez, ESC kapatır) |
+| F2 (değiştirilebilir) | Dairesel Eylem / Meme / Böcek çarkı (1–8 seçer, Tab / 0 ile Taktik↔Meme↔Böcek değişir, ESC kapatır) |
 | F6 / F8 / F7 | Ses / yazı / dil |
 | F9 | Rastgele espri |
 | F4 / F10 | HUD göster-gizle / HUD kilidi |

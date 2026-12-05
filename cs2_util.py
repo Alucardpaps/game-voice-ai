@@ -38,6 +38,47 @@ STEAM_ROOTS = [
     Path(r"E:\SteamLibrary"),
 ]
 
+
+def _extend_steam_roots() -> None:
+    """Kayıt defteri ve libraryfolders.vdf üzerinden ek Steam kütüphane klasörlerini ekler."""
+    candidates: List[Path] = []
+    try:
+        import winreg
+        for hive, key, val_name in (
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+        ):
+            try:
+                with winreg.OpenKey(hive, key) as k:
+                    val, _ = winreg.QueryValueEx(k, val_name)
+                    if val:
+                        candidates.append(Path(str(val)))
+            except OSError:
+                pass
+    except Exception:
+        pass
+    seen = {p for p in STEAM_ROOTS}
+    for c in candidates:
+        if c not in seen and c.exists():
+            STEAM_ROOTS.append(c)
+            seen.add(c)
+    for root in list(STEAM_ROOTS):
+        vdf = root / "steamapps" / "libraryfolders.vdf"
+        if not vdf.exists():
+            continue
+        try:
+            txt = vdf.read_text(encoding="utf-8", errors="ignore")
+            for m in re.finditer(r'"path"\s+"([^"]+)"', txt, re.I):
+                lib = Path(m.group(1).replace("\\\\", "\\"))
+                if lib not in seen and lib.exists():
+                    STEAM_ROOTS.append(lib)
+                    seen.add(lib)
+        except Exception:
+            pass
+
+
+_extend_steam_roots()
+
 GAME_CFG_REL = Path("steamapps/common/Counter-Strike Global Offensive/game/csgo/cfg")
 MACRO_CFG_FILES = [
     "ai_j.cfg",

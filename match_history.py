@@ -74,6 +74,19 @@ def clear() -> int:
         return n
 
 
+def delete(match_id: str) -> bool:
+    """Kimliği verilen tek maç kaydını siler; bulunduysa True."""
+    if not match_id:
+        return False
+    with _lock:
+        items = load()
+        kept = [i for i in items if i.get("id") != match_id]
+        if len(kept) == len(items):
+            return False
+        _write(kept)
+        return True
+
+
 def _avg(items: List[Dict[str, Any]]) -> Dict[str, Any]:
     if not items:
         return {"matches": 0}

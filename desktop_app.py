@@ -102,17 +102,21 @@ def force_foreground(hwnd: int) -> None:
     ön plandaki iş parçacığına bağlan, sahte Alt bas-bırak (kilit açma), sonra odağı al,
     imleç kilidini kaldır ve imleci çarkın ortasına koy.
     """
+    if not hwnd:
+        return
     try:
         fg = user32.GetForegroundWindow()
         cur_tid = kernel32.GetCurrentThreadId()
         fg_tid = user32.GetWindowThreadProcessId(fg, None) if fg else 0
         attached = bool(fg_tid and fg_tid != cur_tid and user32.AttachThreadInput(cur_tid, fg_tid, True))
         try:
-            user32.keybd_event(0x12, 0, 0, 0)        # VK_MENU down
-            user32.keybd_event(0x12, 0, 0x0002, 0)   # VK_MENU up
             user32.ShowWindow(hwnd, 5)               # SW_SHOW
             user32.BringWindowToTop(hwnd)
-            user32.SetForegroundWindow(hwnd)
+            ok = user32.SetForegroundWindow(hwnd)
+            if not ok and not (user32.GetAsyncKeyState(0x12) & 0x8000):
+                user32.keybd_event(0x12, 0, 0, 0)        # VK_MENU down
+                user32.keybd_event(0x12, 0, 0x0002, 0)   # VK_MENU up
+                user32.SetForegroundWindow(hwnd)
             user32.SetFocus(hwnd)
         finally:
             if attached:
@@ -126,6 +130,72 @@ def force_foreground(hwnd: int) -> None:
                 break
     except Exception as e:
         print(f"[!] Çark odak alınamadı: {e}")
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.wintypes.DWORD),
+        ("rcMonitor", ctypes.wintypes.RECT),
+        ("rcWork", ctypes.wintypes.RECT),
+        ("dwFlags", ctypes.wintypes.DWORD),
+    ]
+
+
+def _center_rect_for_wheel(hwnd: int, pw: int, ph: int) -> tuple[int, int]:
+    """Aktif/ön plandaki monitörün merkezini fiziksel pikselde hesaplar."""
+    try:
+        fg = user32.GetForegroundWindow() or hwnd
+        hmon = user32.MonitorFromWindow(fg, 2)  # MONITOR_DEFAULTTONEAREST
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            r = mi.rcMonitor
+            return r.left + (r.right - r.left - pw) // 2, r.top + (r.bottom - r.top - ph) // 2
+    except Exception:
+        pass
+    sw = user32.GetSystemMetrics(0)
+    sh = user32.GetSystemMetrics(1)
+    return max(0, (sw - pw) // 2), max(0, (sh - ph) // 2)
+
+
+def _apply_wheel_colorkey(win, visible_opacity: bool = True) -> None:
+    """WinForms penceresine #010203 renk anahtarı uygular ve Win11 Mica arka planını kapatır."""
+    try:
+        native = getattr(win, "native", None)
+        if native is None:
+            return
+        from System import Action
+        from System.Drawing import Color
+
+        def _set():
+            try:
+                key = Color.FromArgb(255, 1, 2, 3)
+                native.AllowTransparency = True
+                native.BackColor = key
+                native.TransparencyKey = key
+                native.Opacity = 1.0 if visible_opacity else 0.0
+                hwnd = int(native.Handle.ToInt32())
+                try:
+                    scale = user32.GetDpiForWindow(hwnd) / 96.0 or 1.0
+                except Exception:
+                    scale = 1.0
+                pw = max(100, int(round(WHEEL_SIZE * scale)))
+                from System.Drawing import Size
+                if int(native.Width) != pw or int(native.Height) != pw:
+                    native.Size = Size(pw, pw)
+                # DWMWA_SYSTEMBACKDROP_TYPE (38) = DWMSBT_NONE (1) -> Win11 Mica karesini kapatır
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(ctypes.c_int(1)), 4)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(ctypes.c_int(1)), 4)
+                ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(ctypes.c_int(1)), 4)
+            except Exception:
+                pass
+
+        if getattr(native, "InvokeRequired", False):
+            native.Invoke(Action(_set))
+        else:
+            _set()
+    except Exception:
+        pass
 
 
 HUD_W, HUD_H, HUD_H_OPEN = 360, 90, 122
@@ -144,19 +214,29 @@ def apply_window_shape(title: str, shape: str) -> None:
     if not hwnd:
         return
     try:
-        if shape == "wheel":
-            lw, lh = WHEEL_SIZE, WHEEL_SIZE
-        else:
-            lw, lh = HUD_W, (HUD_H if hud_bridge.click_through else HUD_H_OPEN)
         try:
             scale = user32.GetDpiForWindow(hwnd) / 96.0 or 1.0
         except Exception:
             scale = 1.0
-        user32.SetWindowRgn(hwnd, None, True)
-        # NOMOVE | NOZORDER | NOACTIVATE
-        user32.SetWindowPos(hwnd, 0, 0, 0, int(lw * scale), int(lh * scale), 0x0002 | 0x0004 | 0x0010)
-        pref = ctypes.c_int(2)  # DWMWCP_ROUND
-        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), 4)
+        if shape == "wheel":
+            pw = max(100, int(round(WHEEL_SIZE * scale)))
+            ph = max(100, int(round(WHEEL_SIZE * scale)))
+            cx, cy = _center_rect_for_wheel(hwnd, pw, ph)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 38, ctypes.byref(ctypes.c_int(1)), 4)  # DWMSBT_NONE
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 2, ctypes.byref(ctypes.c_int(1)), 4)   # DWMNCRP_DISABLED
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(ctypes.c_int(1)), 4)  # DWMWCP_DONOTROUND
+            user32.SetWindowPos(hwnd, HWND_TOPMOST, cx, cy, pw, ph, SWP_FRAMECHANGED)
+            hrgn = ctypes.windll.gdi32.CreateEllipticRgn(0, 0, pw + 1, ph + 1)
+            if hrgn:
+                if not user32.SetWindowRgn(hwnd, ctypes.c_void_p(hrgn), True):
+                    ctypes.windll.gdi32.DeleteObject(ctypes.c_void_p(hrgn))
+        else:
+            lw, lh = HUD_W, (HUD_H if hud_bridge.click_through else HUD_H_OPEN)
+            user32.SetWindowRgn(hwnd, None, True)
+            # NOMOVE | NOZORDER | NOACTIVATE
+            user32.SetWindowPos(hwnd, 0, 0, 0, int(lw * scale), int(lh * scale), 0x0002 | 0x0004 | 0x0010)
+            pref = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), 4)
     except Exception as e:
         print(f"[!] Pencere şekli uygulanamadı ({title}): {e}")
 
@@ -235,7 +315,7 @@ def run() -> None:
         text_select=True,
     )
 
-    # 1. Action Wheel (Eylem Çarkı - Alt+Z ile CS2 üzerinde açılan dairesel hızlı menü)
+    # 1. Action Wheel (Eylem Çarkı - varsayılan F2 ile CS2 üzerinde açılan tam dairesel menü)
     from action_wheel_bridge import action_wheel_bridge
     sw = user32.GetSystemMetrics(0)
     sh = user32.GetSystemMetrics(1)
@@ -251,31 +331,61 @@ def run() -> None:
         frameless=True,
         on_top=True,
         hidden=True,
-        background_color="#070a10",
+        transparent=True,
+        background_color="#010203",
     )
-    # Not: transparent=True kullanılmıyor; WinForms saydamlık anahtarı tıklamaları alttaki
-    # pencereye (oyuna) geçirebiliyordu. Çarkın arka planı zaten opak.
     try:
         wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", shadow=False, **wheel_kwargs)
     except TypeError:
-        wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", **wheel_kwargs)
+        wheel_kwargs.pop("transparent", None)
+        try:
+            wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", shadow=False, **wheel_kwargs)
+        except TypeError:
+            wheel_win = webview.create_window("GameVoice Action Wheel", f"{url}/wheel", **wheel_kwargs)
+
+    def _on_wheel_shown():
+        _apply_wheel_colorkey(wheel_win, visible_opacity=action_wheel_bridge.visible)
+        if not action_wheel_bridge.visible:
+            try:
+                wheel_win.hide()
+            except Exception:
+                pass
+            return
+        hwnd_w = _find_hwnd("GameVoice Action Wheel")
+        if hwnd_w:
+            apply_window_shape("GameVoice Action Wheel", "wheel")
+
+    try:
+        wheel_win.events.shown += _on_wheel_shown
+        wheel_win.events.loaded += lambda: _on_wheel_shown()
+    except Exception:
+        pass
+
+    def _finish_show_wheel():
+        if not action_wheel_bridge.visible:
+            return
+        _apply_wheel_colorkey(wheel_win, visible_opacity=True)
+        hwnd_w = _find_hwnd("GameVoice Action Wheel")
+        if hwnd_w:
+            apply_window_shape("GameVoice Action Wheel", "wheel")
+            force_foreground(hwnd_w)
 
     def show_wheel():
         try:
-            wheel_win.show()
             action_wheel_bridge.visible = True
-            hwnd_w = _find_hwnd("GameVoice Action Wheel")
-            if hwnd_w:
-                user32.SetWindowPos(hwnd_w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED)
-                apply_window_shape("GameVoice Action Wheel", "wheel")
-                force_foreground(hwnd_w)
+            _apply_wheel_colorkey(wheel_win, visible_opacity=True)
+            wheel_win.show()
+            _finish_show_wheel()
+            # WinForms Show() UI thread'inde tamamlansın diye kısa ikinci odak + bölge senkronu
+            threading.Timer(0.06, _finish_show_wheel).start()
         except Exception as e:
             print(f"[!] show_wheel error: {e}")
 
     def hide_wheel():
         try:
-            wheel_win.hide()
             action_wheel_bridge.visible = False
+            _apply_wheel_colorkey(wheel_win, visible_opacity=False)
+            wheel_win.hide()
         except Exception:
             pass
 

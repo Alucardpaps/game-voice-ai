@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/hud.css?v=40">
+    <link rel="stylesheet" href="/static/hud.css?v=41">
 </head>
 <body class="idle locked">
     <div id="hud" class="hud">
@@ -20,6 +20,7 @@
                 <span class="game" id="hud-game" lang="en">Counter-Strike 2</span>
                 <span class="chips">
                     <span class="chip hidden" id="chip-loc" title="Konumun"></span>
+                    <span class="chip money hidden" id="chip-money" title="Para / K-D"></span>
                     <span class="chip hp hidden" id="chip-hp" title="Can"></span>
                 </span>
             </div>
@@ -36,14 +37,14 @@
 
             <!-- Kilit açıkken (F10): hızlı butonlar -->
             <div class="row macros" id="hud-macros">
-                <button data-action="tactic" title="Taktik & İnfo">Taktik <kbd>L</kbd></button>
-                <button data-action="reply" title="Cevap">Cevap <kbd>Ş</kbd></button>
-                <button data-action="hype" title="Hype">Hype <kbd>I</kbd></button>
-                <button data-action="roast" title="Roast">Roast <kbd>J</kbd></button>
-                <button data-action="excuse" title="Bahane">Bahane <kbd>K</kbd></button>
+                <button data-cs2-info="enemy" title="Radardaki düşman infosu">İnfo</button>
+                <button data-action="reply" title="Son söze cevap">Cevap <kbd>Ş</kbd></button>
+                <button data-action="hype" title="Takımı gazla">Hype <kbd>I</kbd></button>
+                <button data-action="roast" title="Rakibe laf sok">Roast <kbd>J</kbd></button>
+                <button data-action="excuse" title="Bahane uydur">Bahane <kbd>K</kbd></button>
             </div>
         </div>
     </div>
-    <script src="/static/hud.js?v=40"></script>
+    <script src="/static/hud.js?v=41"></script>
 </body>
 </html>

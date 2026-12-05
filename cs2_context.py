@@ -338,6 +338,90 @@ MAP_PROFILES: Dict[str, Dict[str, Any]] = {
             "en": ["{name} jumping off the building isn't a strat.", "{name} scared of heights?"],
         },
     },
+    "mills": {
+        "name": "Mills",
+        "flavor": {"tr": "Mid, Meydan, Şarap mahzeni, Kanal, A Main, B Alley", "en": "Mid, Square, Wine cellar, Canal, A Main, B Alley"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: CT ve Mid tarafından eş zamanlı girin.", "en": "Bomb A: hit from CT and Mid together."},
+            "B": {"tr": "Bomba B'de: Şehir tarafından flashlayıp birlikte girin.", "en": "Bomb B: flash from Town and retake together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Mid geçişini çapraz tutun.", "en": "Planted A: crossfire Main and Mid rotate."},
+            "B": {"tr": "B'de kuruldu: Alley ve kapıları çapraz alın.", "en": "Planted B: crossfire Alley and doors."},
+        },
+        "taunts": {
+            "tr": ["{name} değirmen taşının altında kaldın.", "{name} sokaklarda kayboldun galiba."],
+            "en": ["{name} got ground up in Mills.", "{name} lost in the alleys again."],
+        },
+    },
+    "thera": {
+        "name": "Thera",
+        "flavor": {"tr": "Mid, B Stairs, Cliff, A Main, Fountain", "en": "Mid, B Stairs, Cliff, A Main, Fountain"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Mid ve CT kapısından birlikte dönün.", "en": "Bomb A: rotate from Mid and CT together."},
+            "B": {"tr": "Bomba B'de: Merdiven ve CT'den çapraz girin.", "en": "Bomb B: hit from Stairs and CT together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Mid açısını tutun.", "en": "Planted A: hold Main and Mid angles."},
+            "B": {"tr": "B'de kuruldu: Stairs ve Fountain'dan çapraz alın.", "en": "Planted B: crossfire Stairs and Fountain."},
+        },
+        "taunts": {
+            "tr": ["{name} Santorini tatili bitti, maça dön.", "{name} manzaraya bakarken vuruldun."],
+            "en": ["{name} Santorini vacation's over, play the game.", "{name} died admiring the view."],
+        },
+    },
+    "basalt": {
+        "name": "Basalt",
+        "flavor": {"tr": "Mid, Köprü, Tüneller, A Main, B Site", "en": "Mid, Bridge, Tunnels, A Main, B Site"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Köprü ve CT'den birlikte girin.", "en": "Bomb A: retake from Bridge and CT."},
+            "B": {"tr": "Bomba B'de: Tünel ve CT'yi keserek girin.", "en": "Bomb B: cut Tunnels and retake from CT."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: A Main ve Köprüden tutun.", "en": "Planted A: hold A Main and Bridge."},
+            "B": {"tr": "B'de kuruldu: Tünel ve site içinden çapraz alın.", "en": "Planted B: crossfire Tunnels and site."},
+        },
+        "taunts": {
+            "tr": ["{name} buz tutmuşsun, biraz ısın.", "{name} kayalıklarda takılı kaldın."],
+            "en": ["{name} frozen solid out there.", "{name} stuck on the rocks."],
+        },
+    },
+    "edin": {
+        "name": "Edin",
+        "flavor": {"tr": "Mid, Pub, Tram, A Main, B Halls", "en": "Mid, Pub, Tram, A Main, B Halls"},
+        "retake": {
+            "A": {"tr": "Bomba A'da: Mid ve CT'den birlikte dönün.", "en": "Bomb A: retake from Mid and CT."},
+            "B": {"tr": "Bomba B'de: Tram ve CT'den aynı anda girin.", "en": "Bomb B: hit from Tram and CT together."},
+        },
+        "postplant": {
+            "A": {"tr": "A'da kuruldu: Main ve Pub'dan çapraz tutun.", "en": "Planted A: crossfire Main and Pub."},
+            "B": {"tr": "B'de kuruldu: B Halls ve Tram'i kapatın.", "en": "Planted B: lock down B Halls and Tram."},
+        },
+        "taunts": {
+            "tr": ["{name} Pub'da çay molası bitti.", "{name} tramvayı yine kaçırdın."],
+            "en": ["{name} break time at the Pub is over.", "{name} missed the tram again."],
+        },
+    },
+    "office": {
+        "name": "Office",
+        "flavor": {"tr": "Kağıt odası, Uzun koridor, Konferans, Garaj, Mutfak", "en": "Paper, Long hall, Conference, Garage, Kitchen"},
+        "retake": {},
+        "postplant": {},
+        "taunts": {
+            "tr": ["{name} mesai bitti, ofisten çık artık.", "{name} fotokopi makinesinin başında uyudun."],
+            "en": ["{name} shift's over, clock out.", "{name} asleep at the copy machine."],
+        },
+    },
+    "italy": {
+        "name": "Italy",
+        "flavor": {"tr": "Pazar, Apartman, Şarap mahzeni, Köprü, Uzun", "en": "Market, Apartments, Cellar, Bridge, Long"},
+        "retake": {},
+        "postplant": {},
+        "taunts": {
+            "tr": ["{name} pazarda tavukları kovalarken vuruldun.", "{name} İtalya turu erken bitti."],
+            "en": ["{name} got caught chasing chickens at Market.", "{name} Italy trip ended early."],
+        },
+    },
 }
 
 
@@ -433,17 +517,16 @@ SPICE_RULES = {
 
 # Oyun sohbeti üslubu: gerçek oyuncu gibi kısa, küçük harf, çeviri kokmayan, karşının lafını tekrarlamayan
 CHAT_STYLE = {
-    "tr": ("Gerçek bir Türk CS oyuncusu gibi yaz: küçük harf, az noktalama, ünlem ve tırnak yok, kısa ve doğal. "
-           "Çeviri kokan kalıplar kullanma ('lanet olası', 'kabul et', 'aptallar', 'dostum'). "
-           "Karşının cümlesini ya da kelimelerini TEKRARLAMA, ona yeni bir şeyle cevap ver. "
-           "İyi örnekler: 'skora bak sonra konuş' · 'mid'de az önce ne oldu hatırlıyon mu' · 'sakin reis daha maç bitmedi' · "
-           "'kimin attığı belli tabloda'."),
-    "en": ("Type like a real CS player: lowercase, little punctuation, no exclamation marks or quotes, short and natural. "
-           "Do NOT repeat their sentence or words back; answer with something new. "
-           "Good examples: 'check the scoreboard first' · 'remember what happened mid' · 'relax its not over'."),
-    "ru": ("Пиши как настоящий игрок: строчными, без кавычек и восклицаний, коротко и естественно. "
-           "НЕ повторяй его фразу и слова, отвечай чем-то новым. "
-           "Примеры: 'глянь на счёт сначала' · 'помнишь что было на миде' · 'спокойно ещё не конец'."),
+    "tr": "Gerçek bir Türk CS oyuncusu gibi yaz: kısa, doğal, küçük harfle, sokak ağzıyla.",
+    "en": "Type like a real CS player: short, natural, lowercase, casual.",
+    "ru": "Пиши как настоящий игрок: коротко, естественно, строчными, по-простому.",
+}
+
+# Küçük modeller talimatı en sondaysa dinliyor: cevap isteği mesajın hemen altında
+REPLY_HINT = {
+    "tr": "Bu mesaja özel cevap ver, onun kelimelerini tekrarlama. Cevap:",
+    "en": "Answer this exact message, don't repeat their words. Reply:",
+    "ru": "Ответь именно на это, не повторяя его слов. Ответ:",
 }
 
 _QUOTES = "\"'“”„«»‘’`´"
@@ -461,6 +544,21 @@ _BOT_DEFLECT = {
 def _norm_words(text: str) -> List[str]:
     t = (text or "").lower().replace("i̇", "i")
     return [w for w in re.findall(r"[\wçğıöşüа-яё]+", t) if len(w) >= 2]
+
+
+def repeats_recent(reply: str) -> bool:
+    """Bu cevap son yazılanlardan biriyle (neredeyse) aynı mı? Küçük modeller aynı satırı tekrar basabiliyor."""
+    try:
+        import identity
+        prev = identity.recent()[:-1]  # sonuncusu bu cevabın kendisi
+    except Exception:
+        return False
+    a = set(_norm_words(reply))
+    for p in prev:
+        b = set(_norm_words(p))
+        if a and b and len(a & b) / max(len(a), len(b)) >= 0.8:
+            return True
+    return False
 
 
 def echoes(reply: str, msg: str) -> bool:
@@ -577,7 +675,7 @@ def _banter_texts(lang: str, sender: str, msg: str, is_enemy: bool, tone: str, s
             + "Verilen gerçek bilgileri (skor, K/D, harita, bölge) kullan, uydurma. "
             "SADECE oyun sohbetine yazılacak tek cümle yaz, en fazla 10 kelime, tırnak veya isim öneki yok.\n" + style
         )
-        user = f"Durum: {facts_s}\n" + (f"Önceki laflar: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' yazdı: \"{msg}\"\nCevabın:"
+        user = f"Durum: {facts_s}\n" + (f"Önceki laflar: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' yazdı: \"{msg}\"\n{REPLY_HINT['tr']}"
     elif lang == "ru":
         who = "соперник" if is_enemy else "тиммейт"
         system = (
@@ -586,7 +684,7 @@ def _banter_texts(lang: str, sender: str, msg: str, is_enemy: bool, tone: str, s
             "Используй только данные факты (счёт, K/D, карта), не выдумывай. "
             "Одна фраза для чата, максимум 10 слов, без кавычек и имени в начале.\n" + style
         )
-        user = f"Факты: {facts_s}\n" + (f"Ранее: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' написал: \"{msg}\"\nОтвет:"
+        user = f"Факты: {facts_s}\n" + (f"Ранее: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' написал: \"{msg}\"\n{REPLY_HINT['ru']}"
     else:
         who = "enemy" if is_enemy else "teammate"
         system = (
@@ -596,7 +694,7 @@ def _banter_texts(lang: str, sender: str, msg: str, is_enemy: bool, tone: str, s
             + "Use only the given facts (score, K/D, map, spot), never invent stats. "
             "Write ONE chat line, max 10 words, no quotes, no name prefix.\n" + style
         )
-        user = f"Facts: {facts_s}\n" + (f"Earlier: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' typed: \"{msg}\"\nYour reply:"
+        user = f"Facts: {facts_s}\n" + (f"Earlier: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' typed: \"{msg}\"\n{REPLY_HINT['en']}"
     return system, user
 
 

@@ -43,40 +43,33 @@ def card(cfg: Dict, lang: str = "tr") -> str:
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     nick = (cfg.get("identity_nick") or cfg.get("player_name") or "").strip()
     about = (cfg.get("identity_about") or "").strip() or DEFAULT_ABOUT[lang]
+    try:
+        from personas import is_character
+        if is_character(cfg.get("selected_persona", "")):
+            # karakter tarzı (Tony Stark, Kadın Oyuncu...) kendi kişiliğini taşır: varsayılanı ekleme
+            about = (cfg.get("identity_about") or "").strip()
+            nick = ""
+    except Exception:
+        pass
     words = (cfg.get("identity_words") or "").strip()
     avoid = (cfg.get("identity_avoid") or "").strip()
-    rec = recent()
+    # Son cevaplar isteme yazılmaz (küçük modeller listeyi kopyalıyordu); tekrarı cs2_context.repeats_recent eler
     if lang == "en":
-        parts = ["IDENTITY: " + (f"You are {nick}, " if nick else "You are ") +
-                 "the player at this keyboard; messages go out as them. " + about,
-                 "Stay the same person every reply: same humor, same voice. Don't talk like an assistant "
-                 "('sure', 'happy to help'). Don't reuse the same pattern or slang word again and again."]
+        parts = ["IDENTITY: " + (f"You are {nick}. " if nick else "") + about + " Always the same person, never an assistant."]
         if words:
             parts.append(f"Words you like to use now and then (not every line): {words}.")
         if avoid:
             parts.append(f"Never use: {avoid}.")
-        if rec:
-            parts.append("Your last lines (do not repeat): " + " | ".join(rec[-4:]))
     elif lang == "ru":
-        parts = ["ЛИЧНОСТЬ: " + (f"Ты {nick}, " if nick else "Ты ") +
-                 "игрок за этой клавиатурой; сообщения уходят от его имени. " + about,
-                 "Будь одним и тем же человеком в каждом ответе: тот же юмор и манера. Не говори как ассистент. "
-                 "Не повторяй одни и те же шаблоны и словечки."]
+        parts = ["ЛИЧНОСТЬ: " + (f"Ты {nick}. " if nick else "") + about + " Всегда один и тот же человек, не ассистент."]
         if words:
             parts.append(f"Любимые обращения (иногда, не в каждой фразе): {words}.")
         if avoid:
             parts.append(f"Никогда не используй: {avoid}.")
-        if rec:
-            parts.append("Твои последние фразы (не повторяй): " + " | ".join(rec[-4:]))
     else:
-        parts = ["KİMLİĞİN: " + (f"Sen {nick}'sin, " if nick else "Sen ") +
-                 "bu klavyedeki oyuncusun; mesajlar onun ağzından gider. " + about,
-                 "Her cevapta aynı kişi ol: aynı mizah, aynı ağız. Asistan gibi konuşma ('tabii', 'yardımcı olayım' yok). "
-                 "Aynı kalıbı ve argo kelimeyi tekrar tekrar kullanma; kelime listesi doldurur gibi yazma."]
+        parts = ["KİMLİĞİN: " + (f"Sen {nick}'sin. " if nick else "") + about + " Hep aynı kişi gibi konuş, asistan gibi değil."]
         if words:
             parts.append(f"Sevdiğin hitaplar (ara sıra, her cümlede değil): {words}.")
         if avoid:
             parts.append(f"Asla kullanma: {avoid}.")
-        if rec:
-            parts.append("Son yazdıkların (tekrarlama): " + " | ".join(rec[-4:]))
-    return "\n".join(parts)
+    return "\n".join(p for p in parts if p.strip())

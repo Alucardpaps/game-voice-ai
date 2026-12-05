@@ -57,6 +57,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "hud_click_through": True,
     "hud_toggle_hotkey": "f4",
     "hud_interact_hotkey": "f10",
+    "action_wheel_hotkey": "f2",
     # --- Radar / info ayarları ---
     "radar_enabled": True,            # radar ekran taraması
     "radar_auto_callouts": True,      # radarda kırmızı düşman görünce takım sohbetine yaz

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/wheel.css?v=5">
+    <link rel="stylesheet" href="/static/wheel.css?v=7">
 </head>
 <body class="wheel-body">
     <!-- Simge kütüphanesi -->
@@ -28,29 +28,39 @@
             <symbol id="i-shrug" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M6 21v-3a6 6 0 0 1 12 0v3"/><path d="M2 11l3 2 2-2M22 11l-3 2-2-2"/></symbol>
             <symbol id="i-mega" viewBox="0 0 24 24"><path d="M3 10v4h3l8 5V5L6 10z"/><path d="M17 9a4 4 0 0 1 0 6M19.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
             <symbol id="i-hand" viewBox="0 0 24 24"><path d="M7 11V6.5a1.5 1.5 0 0 1 3 0V11M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5A6.5 6.5 0 0 1 5.6 17L3.5 13a1.5 1.5 0 0 1 2.6-1.5L7 13"/></symbol>
+            <symbol id="i-roach" viewBox="0 0 24 24"><ellipse cx="12" cy="13.5" rx="4.2" ry="6"/><path d="M10 7.8L7.2 4M14 7.8L16.8 4M8 11l-3.5-1.5M16 11l3.5-1.5M7.8 14l-4 .5M16.2 14l4 .5M8.5 17l-3 2M15.5 17l3 2"/></symbol>
+            <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+            <symbol id="i-laugh" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 3 4 3 4-3 4-3z"/><path d="M8.5 9.5l1.8 1M15.5 9.5l-1.8 1"/></symbol>
+            <symbol id="i-ring" viewBox="0 0 24 24"><circle cx="12" cy="13" r="6.5"/><path d="M9 6l3-2.5L15 6"/></symbol>
+            <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
         </defs>
     </svg>
 
-    <div class="wheel" id="wheel">
+    <div class="wheel" id="wheel" data-page="tactic">
         <svg class="wheel-svg" id="wheel-svg" viewBox="0 0 560 560">
             <defs>
                 <radialGradient id="g-bg" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stop-color="#121826"/>
-                    <stop offset="70%" stop-color="#0b0f18"/>
-                    <stop offset="100%" stop-color="#070a10"/>
+                    <stop offset="0%" stop-color="#172033"/>
+                    <stop offset="72%" stop-color="#0e1421"/>
+                    <stop offset="100%" stop-color="#0a0f19"/>
                 </radialGradient>
             </defs>
-            <circle cx="280" cy="280" r="279" fill="url(#g-bg)"/>
+            <circle cx="280" cy="280" r="277" fill="url(#g-bg)"/>
             <circle cx="280" cy="280" r="272" class="rim"/>
             <circle cx="280" cy="280" r="262" class="tick-ring"/>
             <g id="sectors"></g>
         </svg>
 
-        <div class="hub" id="hub" title="Tıkla / ESC: kapat">
+        <div class="hub" id="hub" title="Merkeze tıkla / ESC / Sağ tık: kapat">
             <div class="hub-ring"></div>
+            <div class="pages" id="page-switch" role="tablist" aria-label="Çark modu">
+                <button type="button" class="page-pill on" data-page="tactic" id="btn-page-tactic" title="Taktik &amp; Makro Çarkı (Tab)">TAKTİK</button>
+                <button type="button" class="page-pill" data-page="meme" id="btn-page-meme" title="İnternet Memeleri Çarkı (Tab)">MEME</button>
+                <button type="button" class="page-pill" data-page="roach" id="btn-page-roach" title="Türk Hamamböceği Memeleri (Tab)">🪳 BÖCEK</button>
+            </div>
             <div class="hub-key" id="hub-key"></div>
             <div class="hub-title" id="hub-title">EYLEM ÇARKI</div>
-            <div class="hub-desc" id="hub-desc">Yöne çek + tıkla<br>ya da <b>1–8</b></div>
+            <div class="hub-desc" id="hub-desc">Tıkla veya <b>1–8</b> · <b>Tab</b>: Meme</div>
             <div class="hub-status" id="hub-status">Oyun bekleniyor</div>
             <div class="hub-radar" id="hub-radar">
                 <span class="radar-dot"></span>
@@ -58,10 +68,6 @@
             </div>
         </div>
     </div>
-    <div class="corner tl"><b>GAMEVOICE</b> AI</div>
-    <div class="corner tr"><kbd>ESC</kbd> kapat</div>
-    <div class="corner bl"><kbd>SAĞ TIK</kbd> / orta: kapat</div>
-    <div class="corner br"><kbd>1–8</kbd> seç</div>
-    <script src="/static/wheel.js?v=5"></script>
+    <script src="/static/wheel.js?v=7"></script>
 </body>
 </html>

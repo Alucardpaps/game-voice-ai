@@ -115,7 +115,27 @@ def test_chat_reply_humanized_and_no_echo():
 def test_identity_card_and_no_repeat():
     import identity
     cfg = {"identity_nick": "alucard", "identity_words": "kanka, reis", "identity_avoid": "çakal"}
-    identity.note_reply("skora bak sonra konuş")
     card = identity.card(cfg, "tr")
     assert "alucard" in card and "kanka, reis" in card and "çakal" in card
-    assert "skora bak sonra konuş" in card                   # son cevap 'tekrarlama' diye verilir
+    import cs2_context
+    identity.note_reply("skora bak sonra konuş")
+    identity.note_reply("Skora bak, sonra konuş!")
+    assert cs2_context.repeats_recent("Skora bak, sonra konuş!")   # aynı satır tekrar yazılmaz
+    identity.note_reply("mid'de az önce ne oldu")
+    assert not cs2_context.repeats_recent("mid'de az önce ne oldu")
+
+
+def test_character_personas_have_sheets_and_rule():
+    import ai_brain
+    import personas
+    for pid in personas.EXTENDED_PERSONAS:
+        for table in (ai_brain.PERSONA_PROMPTS_TR, ai_brain.PERSONA_PROMPTS_EN, ai_brain.PERSONA_PROMPTS_RU):
+            assert pid in table
+        assert "İmza sözünü nadiren" in ai_brain.PERSONA_PROMPTS_TR[pid]   # imza sözü ara sıra kuralı
+    assert "Nasıl biri" in ai_brain.PERSONA_PROMPTS_TR["thanos"]
+    assert "Nasıl biri" not in ai_brain.PERSONA_PROMPTS_EN["thanos"]     # TR açıklaması EN'e karışmaz
+    assert "örnek" not in ai_brain.PERSONA_PROMPTS_TR["thanos"]          # örnek cümle verilmez (kopyalanıyordu)
+    assert personas.EXTENDED_PERSONAS["thanos"]["offline"]["tr"]          # örnekler çevrimdışı yedek oldu
+    import identity
+    card = identity.card({"selected_persona": "thanos", "player_name": "alucard"}, "tr")
+    assert "alucard" not in card and "soğukkanlı ve esprili" not in card  # karakterin üstüne varsayılan kişilik yazılmaz
