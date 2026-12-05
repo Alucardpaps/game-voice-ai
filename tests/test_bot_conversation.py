@@ -99,3 +99,23 @@ class ConversationDeliveryTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_chat_reply_humanized_and_no_echo():
+    import cs2_context as c
+    assert c.humanize_chat('“Sen kill al önce, lan, gel buraya!”!', "tr") == "sen kill al önce lan gel buraya"
+    assert c.humanize_chat("12-3'ü gördün mü.", "tr") == "12-3'ü gördün mü"
+    assert c.humanize_chat("CT'ler geliyor!", "tr").startswith("CT")      # kısaltma korunur
+    assert c.echoes("sen de ai gibi mk", "ai gibi mk")
+    assert c.echoes("sen kill al önce lan", "SEN KİLL AL ÖNCE")
+    assert not c.echoes("skora bak sonra konuş", "SEN KİLL AL ÖNCE")
+    assert c.is_bot_accusation("ai gibi mk") and c.is_bot_accusation("bot musun") and not c.is_bot_accusation("aim yok")
+
+
+def test_identity_card_and_no_repeat():
+    import identity
+    cfg = {"identity_nick": "alucard", "identity_words": "kanka, reis", "identity_avoid": "çakal"}
+    identity.note_reply("skora bak sonra konuş")
+    card = identity.card(cfg, "tr")
+    assert "alucard" in card and "kanka, reis" in card and "çakal" in card
+    assert "skora bak sonra konuş" in card                   # son cevap 'tekrarlama' diye verilir

@@ -22,7 +22,11 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "local_ai_ctx": 2048,             # bağlam (küçük = az bellek)
     "local_ai_threads": 0,            # işlemcide kaç iş parçacığı (0 = otomatik, oyuna çekirdek bırakır)
     "selected_persona": "argo",
-    "player_name": "",                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
+    "player_name": "",
+    "identity_nick": "",              # konuşma kimliği: takma ad (boşsa oyundaki ad)
+    "identity_about": "",             # nasıl biri (boşsa: emin, soğukkanlı, esprili)
+    "identity_words": "kanka, reis",  # ara sıra kullanılan hitaplar
+    "identity_avoid": "",             # asla kullanılmayacak kelimeler                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
     "tts_voice": "tr-TR-AhmetNeural",
     "tts_rate": "+10%",

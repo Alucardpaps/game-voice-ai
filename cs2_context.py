@@ -431,6 +431,80 @@ SPICE_RULES = {
               "ru": "Очень жёстко и токсично-смешно, лёгкий мат можно."},
 }
 
+# Oyun sohbeti üslubu: gerçek oyuncu gibi kısa, küçük harf, çeviri kokmayan, karşının lafını tekrarlamayan
+CHAT_STYLE = {
+    "tr": ("Gerçek bir Türk CS oyuncusu gibi yaz: küçük harf, az noktalama, ünlem ve tırnak yok, kısa ve doğal. "
+           "Çeviri kokan kalıplar kullanma ('lanet olası', 'kabul et', 'aptallar', 'dostum'). "
+           "Karşının cümlesini ya da kelimelerini TEKRARLAMA, ona yeni bir şeyle cevap ver. "
+           "İyi örnekler: 'skora bak sonra konuş' · 'mid'de az önce ne oldu hatırlıyon mu' · 'sakin reis daha maç bitmedi' · "
+           "'kimin attığı belli tabloda'."),
+    "en": ("Type like a real CS player: lowercase, little punctuation, no exclamation marks or quotes, short and natural. "
+           "Do NOT repeat their sentence or words back; answer with something new. "
+           "Good examples: 'check the scoreboard first' · 'remember what happened mid' · 'relax its not over'."),
+    "ru": ("Пиши как настоящий игрок: строчными, без кавычек и восклицаний, коротко и естественно. "
+           "НЕ повторяй его фразу и слова, отвечай чем-то новым. "
+           "Примеры: 'глянь на счёт сначала' · 'помнишь что было на миде' · 'спокойно ещё не конец'."),
+}
+
+_QUOTES = "\"'“”„«»‘’`´"
+_BOT_ACCUSE = re.compile(r"(?<!\w)(bot+|ai|a\.i|yapay ?zeka|robot|hile\w*|cheat\w*|wh|wall\w*|aimbot|бот|чит\w*)(?!\w)", re.I)
+
+_BOT_DEFLECT = {
+    "tr": ["skora bak önce, sonra suçla", "tabloda kim üstte o belli", "hileye bağlamak kolay reis",
+           "demo izle bi, sonra konuşuruz", "yetenek deniyor buna", "ağlamak yerine bi kill al"],
+    "en": ["check the scoreboard before blaming", "easy to call cheats when youre losing", "watch the demo then talk",
+           "its called aim", "less crying more fragging"],
+    "ru": ["сначала глянь на счёт", "легко валить на читы", "посмотри демку потом говори", "это называется аим"],
+}
+
+
+def _norm_words(text: str) -> List[str]:
+    t = (text or "").lower().replace("i̇", "i")
+    return [w for w in re.findall(r"[\wçğıöşüа-яё]+", t) if len(w) >= 2]
+
+
+def echoes(reply: str, msg: str) -> bool:
+    """Cevap karşının mesajını tekrar mı ediyor? ("ai gibi mk" -> "sen de ai gibi mk")"""
+    a, b = _norm_words(reply), _norm_words(msg)
+    if len(b) < 2 or not a:
+        return False
+    common = sum(1 for w in set(b) if w in set(a))
+    return common / len(set(b)) >= 0.6
+
+
+def is_bot_accusation(msg: str) -> bool:
+    return bool(_BOT_ACCUSE.search(msg or ""))
+
+
+def bot_deflect(lang: str) -> str:
+    return random.choice(_BOT_DEFLECT.get(lang, _BOT_DEFLECT["tr"]))
+
+
+def humanize_chat(text: str, lang: str = "tr", max_words: int = 12) -> str:
+    """Yazılı sohbet cevabını gerçek oyuncu gibi yapar: tırnak/ünlem yok, küçük harfle başlar, kısa."""
+    t = (text or "").strip()
+    if not t:
+        return ""
+    t = t.splitlines()[0].strip()
+    for q in _QUOTES:
+        t = t.replace(q, "") if q in "\"“”„«»`´" else t
+    t = t.strip(" '’‘")
+    t = re.sub(r"[!¡]+", "", t)                       # ünlem yok
+    t = re.sub(r"\s*,\s*(lan|kanka|reis|mk|bro|aga)\s*,", r" \1", t, flags=re.I)  # "önce, lan, gel" -> "önce lan gel"
+    t = re.sub(r"\s{2,}", " ", t).strip()
+    t = re.sub(r"[.…]+$", "", t).strip()              # sonda nokta yok (soru işareti kalır)
+    words = t.split()
+    if len(words) > max_words:
+        t = " ".join(words[:max_words]).rstrip(",;:")
+    if t and lang == "tr":
+        if not re.match(r"^[A-ZÇĞİÖŞÜ]{1,4}(?:['’]|\b)", t) or re.match(r"^[A-ZÇĞİÖŞÜ][a-zçğıöşü]", t):  # "B", "CT'ler", "AWP" kalsın
+            t = ("i" if t[0] == "İ" else "ı" if t[0] == "I" else t[0].lower()) + t[1:]
+    elif t:
+        if not re.match(r"^[A-Z]{1,4}(?:['’]|\b)", t) or re.match(r"^[A-Z][a-z]", t):
+            t = t[0].lower() + t[1:]
+    return t
+
+
 _HARD_LIMITS = {
     "tr": "ASLA ırk, din, cinsiyet, engellilik, aile/anne üzerinden hakaret, tehdit veya gerçek hayat kişisel bilgisi kullanma. Sadece oyun, skor ve oynanış.",
     "en": "NEVER use slurs, race/religion/gender/disability, family/mom jokes, threats or real-life personal info. Only the game, score and gameplay.",
@@ -456,6 +530,19 @@ def build_banter_prompt(
     mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")), {})
     flavor = _lang_pick(mprof.get("flavor", {}), lang) if mprof else ""
 
+    facts_s = chat_facts(ctx, sender, lang)
+    hist_s = " | ".join(f"{w}: {t}" for w, t in history[-4:])
+    style = CHAT_STYLE[lang]
+    return _banter_texts(lang, sender, msg, is_enemy, tone, spice_rule, facts_s, hist_s, style)
+
+
+def chat_facts(ctx: Dict[str, Any], sender: str = "", lang: str = "tr") -> str:
+    """Sohbet istemleri için gerçek oyun bilgileri (skor, K/D, harita, kim kimi vurdu)."""
+    lang = lang if lang in ("tr", "en", "ru") else "tr"
+    prof = mode_profile(ctx.get("mode", ""))
+    mode_label = _lang_pick(prof["label"], lang)
+    mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")), {})
+    flavor = _lang_pick(mprof.get("flavor", {}), lang) if mprof else ""
     facts: List[str] = []
     if ctx.get("map"):
         facts.append(f"map={map_display(ctx['map'])}" + (f" ({flavor})" if flavor else ""))
@@ -476,9 +563,11 @@ def build_banter_prompt(
         facts.append(f"they lost {ctx['their_loss_streak']} rounds in a row")
     if ctx.get("our_loss_streak", 0) >= 3:
         facts.append(f"we lost {ctx['our_loss_streak']} in a row (be self-aware)")
-    facts_s = "; ".join(facts)
-    hist_s = " | ".join(f"{w}: {t}" for w, t in history[-4:])
+    return "; ".join(facts)
 
+
+def _banter_texts(lang: str, sender: str, msg: str, is_enemy: bool, tone: str, spice_rule: str,
+                  facts_s: str, hist_s: str, style: str) -> Tuple[str, str]:
     if lang == "tr":
         who = "karşı takımdan" if is_enemy else "kendi takım arkadaşın"
         system = (
@@ -486,7 +575,7 @@ def build_banter_prompt(
             f"Ton: {tone}\n{spice_rule}\n{_HARD_LIMITS['tr']}\n"
             + ("Takım arkadaşı olduğu için takımı bozma, laf sok ama maça dön.\n" if not is_enemy else "")
             + "Verilen gerçek bilgileri (skor, K/D, harita, bölge) kullan, uydurma. "
-            "SADECE oyun sohbetine yazılacak tek cümle yaz, en fazla 10 kelime, tırnak veya isim öneki yok."
+            "SADECE oyun sohbetine yazılacak tek cümle yaz, en fazla 10 kelime, tırnak veya isim öneki yok.\n" + style
         )
         user = f"Durum: {facts_s}\n" + (f"Önceki laflar: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' yazdı: \"{msg}\"\nCevabın:"
     elif lang == "ru":
@@ -495,7 +584,7 @@ def build_banter_prompt(
             "Ты дерзкий остроумный игрок CS2, отвечаешь на подколы в чате.\n"
             f"Тон: {tone}\n{spice_rule}\n{_HARD_LIMITS['ru']}\n"
             "Используй только данные факты (счёт, K/D, карта), не выдумывай. "
-            "Одна фраза для чата, максимум 10 слов, без кавычек и имени в начале."
+            "Одна фраза для чата, максимум 10 слов, без кавычек и имени в начале.\n" + style
         )
         user = f"Факты: {facts_s}\n" + (f"Ранее: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' написал: \"{msg}\"\nОтвет:"
     else:
@@ -505,7 +594,7 @@ def build_banter_prompt(
             f"Tone: {tone}\n{spice_rule}\n{_HARD_LIMITS['en']}\n"
             + ("It's a teammate: clap back but don't tilt the team.\n" if not is_enemy else "")
             + "Use only the given facts (score, K/D, map, spot), never invent stats. "
-            "Write ONE chat line, max 10 words, no quotes, no name prefix."
+            "Write ONE chat line, max 10 words, no quotes, no name prefix.\n" + style
         )
         user = f"Facts: {facts_s}\n" + (f"Earlier: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' typed: \"{msg}\"\nYour reply:"
     return system, user
@@ -540,13 +629,13 @@ def build_taunt_prompt(lang: str, victim: str, ctx: Dict[str, Any], spice: str =
     facts = "; ".join(bits)
     if lang == "tr":
         system = (f"CS2'de az önce rakibi vurdun, genel sohbete kısa laf sokuyorsun. Ton: {tone} {spice_rule} {_HARD_LIMITS['tr']} "
-                  "Tek cümle, en fazla 8 kelime, tırnak yok.")
+                  "Tek cümle, en fazla 8 kelime, tırnak yok. " + CHAT_STYLE["tr"])
         user = f"Bilgi: {facts}. " + (f"Vurulan: {victim}. Laf:" if victim else "Kill yok; skor ve tablo üzerinden rakibe hava at. Laf:")
     elif lang == "ru":
-        system = f"Ты только что убил соперника в CS2, подколи его в общий чат. Тон: {tone} {spice_rule} {_HARD_LIMITS['ru']} Одна фраза, до 8 слов."
+        system = f"Ты только что убил соперника в CS2, подколи его в общий чат. Тон: {tone} {spice_rule} {_HARD_LIMITS['ru']} Одна фраза, до 8 слов. " + CHAT_STYLE["ru"]
         user = f"Факты: {facts}. Жертва: {victim or 'соперник'}. Фраза:"
     else:
-        system = f"You just fragged someone in CS2; drop a short taunt in all chat. Tone: {tone} {spice_rule} {_HARD_LIMITS['en']} One line, max 8 words, no quotes."
+        system = f"You just fragged someone in CS2; drop a short taunt in all chat. Tone: {tone} {spice_rule} {_HARD_LIMITS['en']} One line, max 8 words, no quotes. " + CHAT_STYLE["en"]
         user = f"Facts: {facts}. " + (f"Victim: {victim}. Taunt:" if victim else "No kill; flex on the enemy using the score. Taunt:")
     return system, user
 

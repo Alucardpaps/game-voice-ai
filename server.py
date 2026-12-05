@@ -76,6 +76,10 @@ class ConfigModel(BaseModel):
     footstep_detect: Optional[bool] = None
     team_voice_listen: Optional[bool] = None
     player_name: Optional[str] = None
+    identity_nick: Optional[str] = None
+    identity_about: Optional[str] = None
+    identity_words: Optional[str] = None
+    identity_avoid: Optional[str] = None
     calibration_record: Optional[bool] = None
     tone_chat: Optional[str] = None
     tone_info: Optional[str] = None

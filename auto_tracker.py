@@ -1212,6 +1212,8 @@ class AutoGameTracker:
                 await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return
         quick_reply = decision["reply"] if decision["mode"] == "template" else ""
+        if not quick_reply and is_enemy_or_all and cs2_context.is_bot_accusation(msg):
+            quick_reply = cs2_context.bot_deflect(lang)
         if quick_reply:
             area = "banter" if is_enemy_or_all else "chat"
             quick_reply = tone_mod.stylize(quick_reply, "chat", lang, tone_mod.tone_for(area, config), rate=1.0)
@@ -1254,6 +1256,7 @@ class AutoGameTracker:
                 else:
                     prompt = (f"Oyuncu '{sender}' CS2 genel sohbetine şunu yazdı: '{msg}'. Genel sohbete 3-10 kelimelik esprili ve "
                               "konuya uygun bir cevap yaz. Konum, para ya da yapmadığın bir eylem uydurma.")
+                prompt = f"{prompt}\n{cs2_context.chat_facts(ctx, sender, lang)}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}"
                 if memory:
                     prompt = f"{prompt}\n{memory}"
                 try:
@@ -1271,6 +1274,7 @@ class AutoGameTracker:
                 else:
                     prompt = (f"Takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. Gerçek bir takım arkadaşı gibi "
                               "3-8 kelimeyle cevap ver. Konum, para ya da yapmadığın bir eylem uydurma.")
+                prompt = f"{prompt}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}"
                 if memory:
                     prompt = f"{prompt}\n{memory}"
                 try:
@@ -1278,15 +1282,19 @@ class AutoGameTracker:
                         self.bot.brain.generate_response(prompt, persona=tone_mod.persona_for("chat", config)), timeout=7.0)
                 except asyncio.TimeoutError:
                     raw_reply = ""
-            reply = (raw_reply or "").strip().strip('"')
-            if not reply and flame:
-                reply = cs2_context.offline_comeback(lang, sender, ctx)
+            reply = cs2_context.humanize_chat(strip_name_prefix(raw_reply or ""), lang)
+            if reply and cs2_context.echoes(reply, msg):
+                print(f"[Sohbet] tekrar eden cevap atıldı: {reply!r}")
+                reply = ""  # karşının lafını geri yapıştırma
+            if not reply and (flame or is_enemy_or_all):
+                reply = cs2_context.humanize_chat(cs2_context.offline_comeback(lang, sender, ctx), lang)
             self.rivals.add_line(sender, sender, msg)
             if reply:
                 self.rivals.add_line(sender, "me", reply)
 
-        reply = strip_name_prefix(reply)
+        reply = cs2_context.humanize_chat(strip_name_prefix(reply), lang)
         if greet:
+            greet = cs2_context.humanize_chat(greet, lang)
             reply = f"{greet} {reply}".strip() if reply and greet.lower() not in reply.lower() else (reply or greet)
         await self._send_chat_reply(sender, reply, is_enemy_or_all)
 
@@ -2356,11 +2364,12 @@ class AutoGameTracker:
                 import random
                 pool = cs2_gameplay.SPECIAL_TAUNT[lang][special[0]]
                 reply = random.choice(pool).format(name=victim or {"tr": "kanka", "en": "buddy"}.get(lang, "bro"))
-        reply = strip_name_prefix(reply or "").strip().strip('"') or cs2_context.offline_taunt(lang, victim, ctx)
+        reply = cs2_context.humanize_chat(strip_name_prefix(reply or ""), lang) or \
+            cs2_context.humanize_chat(cs2_context.offline_taunt(lang, victim, ctx), lang)
         if victim:
             self.rivals.add_line(victim, "me", reply)
         self.bot.type_in_game_chat(reply, team_only=False)
-        self.bot.append_history({"user": f"[Kill: {victim or '?'}]", "bot": f"[All Chat]: {reply}",
+        self.bot.append_history({"user": f"[Kill: {victim}]" if victim else "[Kill]", "bot": f"[All Chat]: {reply}",
                                  "time": time.strftime("%H:%M:%S"), "audio_url": ""})
 
     async def trigger_banter(self, kind: str = "killer") -> str:

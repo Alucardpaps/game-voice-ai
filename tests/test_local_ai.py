@@ -56,7 +56,7 @@ def test_local_provider_end_to_end(monkeypatch):
     assert b.active_provider() == "local"
     reply = asyncio.run(b._complete("sys", "selam", max_tokens=40, use_history=False))
     assert reply.startswith("Oha kanka")
-    assert SEEN[-1]["model"] == "gemma3:12b" and SEEN[-1]["messages"][0]["content"] == "sys"
+    assert SEEN[-1]["model"] == "gemma3:12b" and SEEN[-1]["messages"][0]["content"].startswith("sys\n\nKİMLİĞİN")
     t = asyncio.run(b.test_connection())
     assert t["ok"] and t["provider"] == "local"
     srv.shutdown()

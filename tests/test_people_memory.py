@@ -97,7 +97,9 @@ def test_chat_reply_greets_known_player(monkeypatch, tmp_path):
     greet = p.greeting("Mert", "tr", "team")
     asyncio.run(t._process_chat_message("Mert", "hazır mısın bu el", is_enemy_or_all=False, greet=greet))
     assert typed and typed[-1][1] is True
-    assert typed[-1][0].startswith(greet) and "Hazırım" in typed[-1][0]
+    import cs2_context
+    assert typed[-1][0].startswith(cs2_context.humanize_chat(greet, "tr")) and "hazırım" in typed[-1][0]
+    assert "!" not in typed[-1][0] and '"' not in typed[-1][0]   # oyun sohbetine insan gibi yazılır
     assert "kanka" in fake_reply.prompt.lower()     # ekip arkadaşı bağlamı AI'ye gitti
     assert p.history_pairs("Mert")[-1][0] == "me"    # cevap hafızaya kaydedildi
     assert people_memory.people is not p

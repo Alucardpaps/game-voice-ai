@@ -60,7 +60,7 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
     t._stop_event.set()
     loop.call_soon_threadsafe(loop.stop)
 
-    assert ("Skor tablosuna bak da öyle konuş kanka!", False) in typed   # rakibe all chat
+    assert ("skor tablosuna bak da öyle konuş kanka", False) in typed   # rakibe all chat
     team_replies = [x for x, team in typed if team]
     assert len(team_replies) == 1 and team_replies[0] != "AI cevabı"   # drop isteği: türüne göre hazır cevap
     assert "atıyorum" not in team_replies[0]                             # yapılmamış eylem iddiası yok
@@ -71,7 +71,7 @@ def test_enemy_and_team_chat_get_replies(tmp_path, monkeypatch):
     assert ("mehmet", "teamchat", "aga drop atsana") in shown
     assert ("mehmet", "teamchat", "hadi") in shown
     # Cevaplar ayrı satır, ses düğmesi yok
-    assert ("rakip_oyuncu", "allchat", "Skor tablosuna bak da öyle konuş kanka!") in replies
+    assert ("rakip_oyuncu", "allchat", "skor tablosuna bak da öyle konuş kanka") in replies
     assert any(r[0] == "mehmet" and r[1] == "teamchat" for r in replies)
     assert len(replies) == 2
     assert all(not h.get("audio_url") for h in history)

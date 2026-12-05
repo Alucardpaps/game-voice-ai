@@ -252,6 +252,16 @@
                 <label class="field"><span>Oyundaki adın (isteğe bağlı)</span>
                     <input type="text" id="setting-player-name" placeholder="ör. Nick123" maxlength="40" autocomplete="off">
                     <small>Kendi sohbet mesajlarını tanımak için.</small></label>
+                <h3 class="sub-h" style="grid-column: 1 / -1">🪪 Konuşma kimliği</h3>
+                <label class="field"><span>Takma ad</span>
+                    <input type="text" id="setting-identity-nick" maxlength="30" placeholder="boşsa oyundaki adın" autocomplete="off"></label>
+                <label class="field"><span>Hitaplar (ara sıra)</span>
+                    <input type="text" id="setting-identity-words" maxlength="80" placeholder="kanka, reis" autocomplete="off"></label>
+                <label class="field" style="grid-column: 1 / -1"><span>Nasıl biri?</span>
+                    <textarea id="setting-identity-about" rows="2" maxlength="300" placeholder="ör. sakin, kendinden emin, ince espri yapan; takımına sahip çıkan biri"></textarea>
+                    <small>Her cevapta aynı kişi gibi konuşur; son yazdıklarını tekrarlamaz. Boşsa: emin, soğukkanlı, esprili.</small></label>
+                <label class="field" style="grid-column: 1 / -1"><span>Asla kullanmasın</span>
+                    <input type="text" id="setting-identity-avoid" maxlength="120" placeholder="ör. çakal, kafayı yedim" autocomplete="off"></label>
                 <label class="field"><span>Özel tarz promptu</span>
                     <textarea id="setting-custom-prompt" rows="2" placeholder="Cevap tarzı 'Özel' iken kullanılır"></textarea></label>
             </div>
@@ -341,6 +351,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=37"></script>
+<script src="/static/app.js?v=38"></script>
 </body>
 </html>

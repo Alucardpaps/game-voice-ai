@@ -454,6 +454,10 @@ async function loadConfig() {
     loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
+    set("setting-identity-nick", cfg.identity_nick || "");
+    set("setting-identity-words", cfg.identity_words ?? "kanka, reis");
+    set("setting-identity-about", cfg.identity_about || "");
+    set("setting-identity-avoid", cfg.identity_avoid || "");
     // Kayıtlı ses kısaltılmış listede yoksa ekle (yoksa Kaydet'te ses ayarı boşalırdı)
     if (cfg.tts_voice && !$("setting-voice").querySelector(`option[value="${CSS.escape(cfg.tts_voice)}"]`)) {
         $("setting-voice").appendChild(new Option(cfg.tts_voice, cfg.tts_voice));
@@ -511,6 +515,10 @@ async function saveSettings() {
         local_ai_device: v("setting-local-device"),
         custom_persona_prompt: v("setting-custom-prompt").trim(),
         player_name: v("setting-player-name").trim(),
+        identity_nick: v("setting-identity-nick").trim(),
+        identity_words: v("setting-identity-words").trim(),
+        identity_about: v("setting-identity-about").trim(),
+        identity_avoid: v("setting-identity-avoid").trim(),
         tts_voice: v("setting-voice"),
         tts_rate: v("setting-rate"),
         hotkey: v("setting-hotkey"),
