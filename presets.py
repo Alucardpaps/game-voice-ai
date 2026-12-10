@@ -6,30 +6,30 @@ from typing import Any, Dict
 # voice/text: çalışan servisteki anlık bayraklar; diğerleri config
 PRESETS: Dict[str, Dict[str, Any]] = {
     "rekabetci": {
-        "label": "🏆 Rekabetçi", "desc": "Ciddi, az konuşma, rakiple dalaşma yok",
-        "config": {"selected_persona": "tryhard", "tone_chat": "auto", "tone_info": "sade", "tone_praise": "auto",
+        "label": "🏆 Rekabetçi", "desc": "Ciddi, yalnızca gerekli sorulara cevap, rakiple dalaşma yok",
+        "config": {"selected_persona": "tryhard", "tone_chat": "auto", "tone_info": "sade", "tone_praise": "ciddi",
                    "tone_banter": "auto", "enemy_banter_enabled": False, "kill_taunt_enabled": False,
-                   "info_noise": "minimal", "radar_auto_callouts": True},
+                   "reply_mode": "selective", "info_noise": "minimal", "radar_auto_callouts": True},
         "voice": True, "text": True,
     },
     "eglence": {
         "label": "😎 Eğlence", "desc": "Komik argo, dalaşma açık",
-        "config": {"selected_persona": "argo", "tone_chat": "auto", "tone_info": "auto", "tone_praise": "auto",
-                   "tone_banter": "auto", "enemy_banter_enabled": True, "kill_taunt_enabled": True,
-                   "banter_spice": "normal", "info_noise": "normal", "radar_auto_callouts": True},
+        "config": {"selected_persona": "argo", "tone_chat": "argo", "tone_info": "auto", "tone_praise": "argo",
+                   "tone_banter": "argo", "enemy_banter_enabled": True, "kill_taunt_enabled": True,
+                   "reply_mode": "most", "banter_spice": "normal", "info_noise": "minimal", "radar_auto_callouts": True},
         "voice": True, "text": True,
     },
     "sert": {
-        "label": "💀 Sert", "desc": "Küfürlü, toxic dalaşma, info ciddi",
-        "config": {"selected_persona": "grok", "tone_chat": "auto", "tone_info": "ciddi", "tone_praise": "sert",
+        "label": "💀 Sert", "desc": "Küfürlü rakibe laf, info ciddi, takıma sakin",
+        "config": {"selected_persona": "grok", "tone_chat": "argo", "tone_info": "ciddi", "tone_praise": "sert",
                    "tone_banter": "sert", "enemy_banter_enabled": True, "kill_taunt_enabled": True,
-                   "banter_spice": "spicy", "info_noise": "minimal", "radar_auto_callouts": True},
+                   "reply_mode": "most", "banter_spice": "spicy", "info_noise": "minimal", "radar_auto_callouts": True},
         "voice": True, "text": True,
     },
     "sessiz": {
         "label": "🤫 Sessiz", "desc": "Hiç konuşmaz; yalnızca kısa info yazar",
         "config": {"tone_info": "sade", "enemy_banter_enabled": False, "kill_taunt_enabled": False,
-                   "info_noise": "minimal", "radar_auto_callouts": True},
+                   "reply_mode": "selective", "info_noise": "minimal", "radar_auto_callouts": True},
         "voice": False, "text": True,
     },
 }
@@ -56,6 +56,8 @@ async def apply(bot, name: str) -> Dict[str, Any]:
         return {}
     p = PRESETS[pid]
     save_config(dict(p["config"]))
+    if getattr(bot, "brain", None) is not None and hasattr(bot.brain, "clear_history"):
+        bot.brain.clear_history()
     if getattr(bot, "voice_enabled", None) is not None and bot.voice_enabled != p["voice"]:
         bot.voice_enabled = p["voice"]
         save_config({"voice_playback_enabled": p["voice"]})

@@ -189,6 +189,7 @@
                     <input type="text" id="friend-input" maxlength="40" placeholder="Oyun adını yaz, ekibe ekle">
                     <button type="submit" class="btn btn-sm">⭐ Ekle</button>
                 </form>
+                <div id="people-learning" class="hint"></div>
                 <div id="people-list" class="phrase-list"></div>
                 <div class="people-foot">
                     <button type="button" id="btn-people-clear" class="link-btn danger">Tüm tanıdıkları unut</button>
@@ -278,6 +279,10 @@
                 <label class="field"><span>Otomatikte yerele düş</span>
                     <select id="setting-local-fallback"><option value="false">Kapalı (önerilen)</option><option value="true">Açık</option></select>
                     <small>Açıkken bulut AI hata verince yerel model yüklenir: 12B model ~8 GB ekran kartı + RAM kullanır, oyunda kasma yapabilir.</small></label>
+                <label class="field"><span>Başka dilde yazana / konuşana</span>
+                    <select id="setting-multilingual"><option value="true">Kendi dilinde cevap ver, senin dilini iste</option><option value="false">Normal cevap ver</option></select></label>
+                <label class="field"><span>Övgü, teselli, teşekkür cevapları</span>
+                    <select id="setting-fresh"><option value="true">AI ile özgün (önerilen)</option><option value="false">Hazır cümleler</option></select></label>
                 <label class="field"><span>Yerel AI bellekte kalsın</span>
                     <select id="setting-local-keep-alive">
                         <option value="5">5 dakika</option>
@@ -319,6 +324,18 @@
                 <label class="field"><span>Kulaklık aynası</span><select id="setting-headset-device"></select></label>
                 <label class="field"><span>Kendini kulaklıktan duy</span>
                     <select id="setting-mirror-headset"><option value="true">Açık</option><option value="false">Kapalı</option></select></label>
+                <label class="field"><span>Konuşma tanıma</span>
+                    <select id="setting-stt-engine">
+                        <option value="local">⚡ Yerel (Qwen3-ASR — dili kendisi anlar)</option>
+                        <option value="online">İnternet (Google / xAI)</option>
+                    </select>
+                    <small id="stt-engine-hint">İlk kullanımda ~1 GB model bir kez iner; ses bilgisayarından çıkmaz.</small></label>
+                <label class="field"><span>Ses motoru</span>
+                    <select id="setting-tts-engine">
+                        <option value="fast">⚡ Hızlı yerel (Supertonic 3 — önerilen)</option>
+                        <option value="edge">Edge (internet)</option>
+                    </select>
+                    <small id="tts-engine-hint">İlk kullanımda ~385 MB model bir kez iner; ekran kartını kullanmaz.</small></label>
                 <label class="field"><span>Seslendirici</span>
                     <select id="setting-voice">
                         <option value="dynamic">🎲 Her seferinde farklı ses</option>
@@ -330,7 +347,9 @@
                         <option value="en-US-AvaMultilingualNeural">Ava (çok dilli kadın)</option>
                         <option value="en-US-ChristopherNeural">Christopher (EN erkek)</option>
                         <option value="ru-RU-DmitryNeural">Dmitry (RU erkek)</option>
-                    </select></label>
+                        <optgroup label="Yerel sesler (31 dil)"><option value="fast:F1">Hızlı kadın 1</option><option value="fast:F2">Hızlı kadın 2</option><option value="fast:F3">Hızlı kadın 3</option><option value="fast:F4">Hızlı kadın 4</option><option value="fast:F5">Hızlı kadın 5</option><option value="fast:M1">Hızlı erkek 1</option><option value="fast:M2">Hızlı erkek 2</option><option value="fast:M3">Hızlı erkek 3</option><option value="fast:M4">Hızlı erkek 4</option><option value="fast:M5">Hızlı erkek 5</option></optgroup>
+                    </select>
+                    <small>Hızlı motorda seçtiğin sese en yakın kadın/erkek yerel ses kullanılır.</small></label>
                 <label class="field"><span>Konuşma hızı</span>
                     <select id="setting-rate">
                         <option value="+0%">Normal</option><option value="+10%">Hızlı</option>

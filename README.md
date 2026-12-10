@@ -189,7 +189,13 @@ Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini an
 2. **⚙️ Ayarlar** → Sağlayıcı: **Yerel AI** → Yerel model: listeden seçin → **Kaydet** → **🔌 Bağlantıyı test et**.
 
 - Yerel model yalnızca Sağlayıcı **Yerel AI** iken kullanılır. **Otomatik** modda bulut AI hata verince yerel modele düşmek isterseniz Ayarlar'da **Otomatikte yerele düş**'ü açın (kapalı önerilir: model yüklenince 12B için ~8 GB ekran kartı + RAM kullanılır, oyunda kasma yapabilir).
-- **Yerel AI** seçiliyse sohbet cevapları internete hiç çıkmaz. (Konuşmayı yazıya çevirme ve seslendirme şimdilik çevrimiçi servisleri kullanır.)
+- **Yerel AI** seçiliyse sohbet cevapları internete hiç çıkmaz. Konuşma tanıma (Qwen3-ASR) ve seslendirme (Supertonic 3) da bilgisayarında, yalnızca işlemcide çalışır; modeller ilk kullanımda bir kez iner (~1 GB ve ~385 MB). Hazır olana kadar ya da hata olursa çevrimiçi servislere (Google/xAI, Edge) düşülür.
+
+### Diller, tavır ve öğrenme
+
+- **Başka dilde yazana/konuşana** kendi dilinde cevap verir ve sistemin dilinde konuşmasını ister (kişi başına 2 dakikada en fazla bir kez).
+- **Kişiye göre tavır:** hakaret eden gerginleşir, sonra "kanlı bıçaklı" olur; öven, teşekkür eden saygı görür, kankalaşır; özür dileyen affedilir. Tavır maçlar arası hatırlanır, her maçta biraz unutulur ve panelde "tanıdıklar" listesinde görünür. Oyun, konuşanın adını vermediği için sesli konuşmada tavır kişi değil kanal (takım / Discord) başınadır.
+- **Öğrenme:** konuşmalar `conversations/` klasörüne kaydedilir (yalnızca bu bilgisayarda, son 6 ay). Güldüren cevapların havası daha sık seçilir, ters tepenler tekrarlanmaz. "Tüm tanıdıkları unut" hepsini siler.
 - "Yerel AI" seçiliyken model 10 dk bellekte tutulur (`local_ai_keep_alive`); "Yerel AI"dan çıkınca ve uygulama kapanınca bellekten boşaltılır. Oyunla birlikte kullanacaksanız 12 GB ekran kartında `gemma3:4b` daha uygun.
 - LM Studio için sunucu adresi: `http://127.0.0.1:1234/v1`.
 

@@ -71,6 +71,43 @@ def collect_phrases(lang: str, my_name: str = "Oyuncu", soundboard: dict | None 
     return result
 
 
+# Yerel model her cümleyi zaten ~1 sn'de üretiyor: yalnızca en sık olay cümleleri önceden hazırlanır
+FAST_LIMIT = 150
+
+
+async def _prewarm_fast(audio, phrases: List[str], lang: str) -> dict:
+    """Yerel modelle tek tek hazırlar; oyun öndeyken işlemciyi oyuna bırakıp bekler."""
+    global _running
+    import fast_tts
+    from audio_engine import tts_cache_has
+    from game_detector import is_game_focused
+
+    status.update(total=len(phrases), done=0, skipped=0, failed=0, lang=lang, running=True)
+    try:
+        while not fast_tts.ensure_loading():
+            if fast_tts.status()["status"] == "error":
+                status["failed"] = len(phrases)
+                return status
+            await asyncio.sleep(1.0)
+        for text in phrases:
+            saved = (audio.last_used_voice, audio.last_used_rate, audio.last_used_pitch)
+            plan = audio.speech_plan(text)
+            audio.last_used_voice, audio.last_used_rate, audio.last_used_pitch = saved
+            if not plan["fast_voice"] or tts_cache_has(audio._fast_key(plan, text)):
+                status["skipped"] += 1
+                continue
+            while audio.is_speaking or await asyncio.to_thread(is_game_focused):
+                await asyncio.sleep(3.0)
+            ok = await asyncio.to_thread(audio.synth_fast, plan, text)
+            status["done" if ok else "failed"] += 1
+            await asyncio.sleep(0.3)
+    finally:
+        _running = False
+        status["running"] = False
+    print(f"[*] Hızlı ses ön hazırlığı: {status['done']} yeni, {status['skipped']} hazır, {status['failed']} hata")
+    return status
+
+
 async def prewarm(audio, lang: str, my_name: str = "Oyuncu", soundboard: dict | None = None,
                   concurrency: int = 5, limit: int = 700) -> dict:
     """audio: AudioEngine. Eksik cümleleri edge-tts ile üretip önbelleğe yazar."""
@@ -84,6 +121,10 @@ async def prewarm(audio, lang: str, my_name: str = "Oyuncu", soundboard: dict | 
     from audio_engine import tts_cache_key, tts_cache_has, tts_cache_put
 
     phrases = collect_phrases(lang, my_name, soundboard)[:limit]
+    import fast_tts
+    from config import load_config
+    if (load_config().get("tts_engine") or "fast").lower() == "fast" and fast_tts.supports(lang):
+        return await _prewarm_fast(audio, phrases[:FAST_LIMIT], lang)
     status.update(total=len(phrases), done=0, skipped=0, failed=0, lang=lang, running=True)
     sem = asyncio.Semaphore(concurrency)
     t0 = time.time()

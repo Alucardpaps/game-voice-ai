@@ -23,7 +23,7 @@ def processing_method():
 
 class ConversationDeliveryTests(unittest.IsolatedAsyncioTestCase):
     def service(self, reply="Anlaşıldı."):
-        return SimpleNamespace(
+        bot = SimpleNamespace(
             audio=SimpleNamespace(
                 is_recording=True, is_speaking=False,
                 stop_listening_and_transcribe=Mock(return_value="B rush geliyor"),
@@ -34,6 +34,12 @@ class ConversationDeliveryTests(unittest.IsolatedAsyncioTestCase):
             deliver_mode=Mock(return_value=(True, False)), type_in_game_chat=Mock(),
             run_voice_command=AsyncMock(return_value=None),  # komut değil -> normal akış
         )
+
+        async def conversation(text, voice=False):
+            return await bot.brain.generate_response(text)
+
+        bot._conversation_reply = conversation
+        return bot
 
     async def test_deliberate_silence_returns_idle_without_sending(self):
         bot = self.service("")

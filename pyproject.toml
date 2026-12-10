@@ -24,6 +24,8 @@ dependencies = [
     "uvicorn>=0.52.4",
     "pyaudiowpatch>=0.2.12.9",
     "comtypes>=1.5.0",
+    "supertonic>=1.3.1",
+    "sherpa-onnx>=2.0.4",
 ]
 
 [project.scripts]

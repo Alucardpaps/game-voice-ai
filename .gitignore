@@ -28,6 +28,8 @@ config.*.json
 # Kullanıcı verisi (maç geçmişi, kalibrasyon kayıtları)
 match_history.json
 people.json
+conversations/
+reply_learning.json
 people.tmp
 calibration/
 meme_sounds/

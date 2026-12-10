@@ -9,7 +9,7 @@ if (root / 'meme_sounds').exists():
     extra_datas.append((str(root / 'meme_sounds'), 'meme_sounds'))
 extra_binaries = []
 extra_hidden = []
-for pkg in ('sounddevice', 'numpy', 'webview', 'pythonnet', 'edge_tts', 'comtypes', 'pyaudiowpatch'):
+for pkg in ('sounddevice', 'numpy', 'webview', 'pythonnet', 'edge_tts', 'comtypes', 'pyaudiowpatch', 'supertonic', 'onnxruntime', 'sherpa_onnx'):
     try:
         d, b, h = collect_all(pkg)
         extra_datas += d
@@ -80,6 +80,11 @@ a = Analysis(
         'match_summary',
         'people_memory',
         'identity',
+        'languages',
+        'fast_tts',
+        'attitude',
+        'conversation_log',
+        'local_stt',
         'personas',
         'meme_audio',
         'voice_commands',

@@ -95,7 +95,7 @@ def test_team_voice_reply_flow(monkeypatch):
 
     bot = SimpleNamespace(
         audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None,
-                              transcribe_wav_bytes=lambda wav: next(heard), speak_text=fake_speak),
+                              transcribe_wav_bytes=lambda wav, any_language=False: next(heard), speak_text=fake_speak),
         chat_history=history, append_history=history.append, last_heard_text="",
         deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None, voice_enabled=True,
         brain=SimpleNamespace(generate_response=fake_reply), _job_lock=None,
@@ -132,7 +132,7 @@ def test_discord_source_is_labelled(monkeypatch):
 
     bot = SimpleNamespace(
         audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None,
-                              transcribe_wav_bytes=lambda wav: "kanka gelsene buraya", speak_text=fake_speak),
+                              transcribe_wav_bytes=lambda wav, any_language=False: "kanka gelsene buraya", speak_text=fake_speak),
         chat_history=history, append_history=history.append, last_heard_text="",
         deliver_mode=lambda kind: (False, True), type_in_game_chat=lambda *a, **k: None, voice_enabled=True,
         brain=SimpleNamespace(generate_response=fake_reply), _job_lock=None,
@@ -142,3 +142,11 @@ def test_discord_source_is_labelled(monkeypatch):
     assert history[-1]["source"] == "discord" and history[-1]["bot"]
     assert t.team_voice_status["discord"]["last_text"] == "kanka gelsene buraya"
     assert t.team_voice_status["game"]["last_text"] == ""
+
+
+def test_game_announcer_is_not_a_player():
+    from voice_listener import is_game_radio
+    for t in ("Throwing a grenade.", "Throwing smoke, counter-terrorists win.", "Let's roll.", "Need backup!", "Go go go!"):
+        assert is_game_radio(t), t
+    for t in ("Yeah, let's back.", "Let's call my brother.", "guys need backup on b they are three", "kanka cover me diyorum sana duymuyor musun"):
+        assert not is_game_radio(t), t

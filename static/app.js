@@ -551,6 +551,12 @@ async function loadConfig() {
         $("setting-voice").appendChild(new Option(cfg.tts_voice, cfg.tts_voice));
     }
     set("setting-voice", cfg.tts_voice);
+    set("setting-tts-engine", cfg.tts_engine || "fast");
+    set("setting-stt-engine", cfg.stt_engine || "local");
+    set("setting-multilingual", cfg.multilingual_reply === false ? "false" : "true");
+    set("setting-fresh", cfg.fresh_replies === false ? "false" : "true");
+    loadTtsStatus();
+    loadSttStatus();
     set("setting-rate", cfg.tts_rate);
     set("setting-hotkey", cfg.hotkey);
     set("setting-listen-mode", cfg.listen_mode);
@@ -598,6 +604,33 @@ async function loadDevices() {
     } catch (e) { /* ayarlar açılınca boş kalır */ }
 }
 
+async function loadSttStatus() {
+    const hint = $("stt-engine-hint");
+    let s;
+    try { s = await api("/api/stt/status"); } catch (e) { return; }
+    const text = {
+        ready: `Hazır${s.last_ms ? ` · son cümle ${(s.last_ms / 1000).toFixed(1)} sn` : ""}. Ses bilgisayarından çıkmaz.`,
+        loading: "Model yükleniyor; bu sırada internetten tanınır.",
+        downloading: `Model iniyor (%${s.progress}); bu sırada internetten tanınır.`,
+        error: `Yüklenemedi, internetten tanınıyor: ${s.error}`,
+    }[s.status];
+    if (text) hint.textContent = text;
+}
+
+async function loadTtsStatus() {
+    const hint = $("tts-engine-hint");
+    if (!hint) return;
+    let s;
+    try { s = await api("/api/tts/status"); } catch (e) { return; }
+    const text = {
+        ready: `Hazır${s.last_ms ? ` · son cümle ${(s.last_ms / 1000).toFixed(1)} sn` : ""}. Ekran kartını kullanmaz.`,
+        loading: "Model yükleniyor; bu sırada Edge sesi kullanılır.",
+        downloading: "Model indiriliyor (~385 MB); bu sırada Edge sesi kullanılır.",
+        error: `Yüklenemedi, Edge sesi kullanılıyor: ${s.error}`,
+    }[s.status];
+    if (text) hint.textContent = text;
+}
+
 async function saveSettings() {
     const v = (id) => $(id).value;
     const intOrNull = (x) => (x === "" ? null : parseInt(x, 10));
@@ -617,6 +650,10 @@ async function saveSettings() {
         identity_about: v("setting-identity-about").trim(),
         identity_avoid: v("setting-identity-avoid").trim(),
         tts_voice: v("setting-voice"),
+        tts_engine: v("setting-tts-engine"),
+        stt_engine: v("setting-stt-engine"),
+        multilingual_reply: v("setting-multilingual") === "true",
+        fresh_replies: v("setting-fresh") === "true",
         tts_rate: v("setting-rate"),
         hotkey: v("setting-hotkey"),
         listen_mode: v("setting-listen-mode"),
@@ -980,7 +1017,14 @@ function renderHistoryModal() {
 }
 
 async function loadPeople() {
-    try { renderPeople((await api("/api/people")).people); } catch (e) {}
+    try {
+        const d = await api("/api/people");
+        renderPeople(d.people);
+        const L = d.learning || {};
+        const best = (L.angles || []).filter((a) => a.good > a.bad).slice(0, 3).map((a) => a.angle);
+        $("people-learning").textContent = L.lines
+            ? `${L.lines} konuşma kayıtlı${best.length ? ` · en çok tutan: ${best.join(", ")}` : ""}` : "";
+    } catch (e) {}
 }
 
 function renderPeople(list) {
@@ -998,7 +1042,7 @@ function renderPeople(list) {
             try { await post("/api/people/friend", { name: p.name, friend: !p.friend }); loadPeople(); }
             catch (e) { toast("Kaydedilemedi"); }
         });
-        const info = el("div", "say", `${p.name} · ${p.matches} maç${p.team_matches ? ` (${p.team_matches} beraber)` : ""}${p.last ? " — " + p.last : ""}`);
+        const info = el("div", "say stage-" + p.stage, `${p.name} · ${p.matches} maç${p.team_matches ? ` (${p.team_matches} beraber)` : ""} · ${p.stage_label}${p.last ? " — " + p.last : ""}`);
         info.title = `Son görülme: ${p.last_seen}${p.maps && p.maps.length ? " · " + p.maps.join(", ") : ""}`;
         const del = el("button", "del", "×");
         del.type = "button";

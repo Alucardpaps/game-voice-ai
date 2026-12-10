@@ -78,9 +78,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": True, "death_info": True, "greet": True,
         "chat_cooldown": 8.0, "taunt_chance": 0.30, "taunt_gap": 45.0, "taunts_per_round": 1,
         "tone": {
-            "tr": "Rekabetçi maç, skor önemli. Lafı skora, K/D'ye ve oynanışa sok; havalı ve kendinden emin ol.",
-            "en": "Ranked match, score matters. Hit them with the scoreboard, K/D and their gameplay; confident and cold.",
-            "ru": "Рейтинговый матч. Дави счётом, K/D и их игрой; уверенно и холодно.",
+            "tr": "Rekabetçi maç. Verilen skor, K/D ve düelloya dayanarak kısa, kendinden emin konuş; basmakalıp hakaret yerine somut laf at.",
+            "en": "Ranked match. Base comebacks on the actual scoreboard, duel, or what they just said; calm, sharp, never generic.",
+            "ru": "Рейтинговый матч. Отвечай по делу, опираясь на счёт, дуэли и саму фразу; уверенно и коротко.",
         },
     },
     "wingman": {
@@ -89,9 +89,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": True, "death_info": True, "greet": True,
         "chat_cooldown": 6.0, "taunt_chance": 0.40, "taunt_gap": 35.0, "taunts_per_round": 1,
         "tone": {
-            "tr": "2v2 Wingman, birebir kapışma havası. Kişisel ve meydan okuyan laf sok: 'bire bir gel'.",
-            "en": "2v2 Wingman, duel energy. Personal and challenging: 'come 1v1 me' vibes.",
-            "ru": "Напарники 2 на 2, дуэльный вайб. Лично и с вызовом.",
+            "tr": "2v2 Wingman, birebir kapışma havası. Kısa, meydan okuyan ve doğrudan.",
+            "en": "2v2 Wingman, tight duel energy. Short, personal, and direct.",
+            "ru": "Напарники 2 на 2, дуэльный вайб. Коротко и с вызовом.",
         },
     },
     "casual": {
@@ -100,9 +100,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": False, "death_info": False, "greet": True,
         "chat_cooldown": 5.0, "taunt_chance": 0.45, "taunt_gap": 30.0, "taunts_per_round": 2,
         "tone": {
-            "tr": "Casual mod, kimse ciddi değil. Bol troll, absürt ve komik ol; dalga geç ama eğlenceli kalsın.",
-            "en": "Casual mode, nobody's serious. Max troll, absurd and funny; clown on them but keep it fun.",
-            "ru": "Обычный режим, все чилят. Максимум троллинга и абсурда, но весело.",
+            "tr": "Casual mod, ortam rahat. Esprili ve takılgan ol, lafı uzatma.",
+            "en": "Casual mode, chill lobby. Keep it funny, light, and snappy, no tryhard lecturing.",
+            "ru": "Обычный режим, на чиле. Шути легко и коротко, без душнилова.",
         },
     },
     "deathmatch": {
@@ -111,9 +111,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": False, "death_info": False, "greet": False,
         "chat_cooldown": 4.0, "taunt_chance": 0.25, "taunt_gap": 20.0, "taunts_per_round": 99,
         "tone": {
-            "tr": "Deathmatch, tek konu aim. Puan tablosu ve kaç kere vurduğun üzerinden laf sok; 'ısınma botu' muhabbeti.",
-            "en": "Deathmatch, it's all aim. Roast them on the leaderboard and how often you dropped them; 'warmup bot' energy.",
-            "ru": "ДМ, только аим. Подкалывай таблицей и сколько раз ты их убил; 'разминочный бот'.",
+            "tr": "Deathmatch, tek konu aim ve düello. Kısa aim şakası yap, round/ekonomi konuşma.",
+            "en": "Deathmatch, pure aim warmup. Keep banter about aim/duels only, never mention rounds or economy.",
+            "ru": "ДМ, чистый аим. Шути только про стрельбу и дуэли, без раундов и экономики.",
         },
     },
     "armsrace": {
@@ -122,9 +122,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": False, "death_info": False, "greet": False,
         "chat_cooldown": 4.0, "taunt_chance": 0.25, "taunt_gap": 20.0, "taunts_per_round": 99,
         "tone": {
-            "tr": "Silah Yarışı. Seviye, bıçak ve altın bıçak üzerinden dalga geç; 'hala tabancada mısın' tadında.",
-            "en": "Arms Race. Mock their weapon level, knife and golden knife; 'still on pistols?' energy.",
-            "ru": "Гонка вооружений. Подкалывай уровнем оружия и ножом.",
+            "tr": "Silah Yarışı. Silah seviyesi ve bıçak yarışı üzerinden kısa takıl.",
+            "en": "Arms Race. Tease about weapon tier or knife race, keep it quick.",
+            "ru": "Гонка вооружений. Короткие подколы про уровень оружия и нож.",
         },
     },
     "retakes": {
@@ -133,9 +133,9 @@ MODE_PROFILES: Dict[str, Dict[str, Any]] = {
         "round_start": False, "death_info": True, "greet": True,
         "chat_cooldown": 6.0, "taunt_chance": 0.30, "taunt_gap": 35.0, "taunts_per_round": 1,
         "tone": {
-            "tr": "Retake modu. Site tutamadıkları / retake yapamadıkları üzerinden laf sok.",
-            "en": "Retakes. Roast them for failing the hold or the retake.",
-            "ru": "Ретейки. Подкалывай за проваленный ретейк.",
+            "tr": "Retake modu. Kısa, site tutma/retake üzerinden iğnele.",
+            "en": "Retakes. Quick jab about the hold or retake.",
+            "ru": "Ретейки. Короткий подкол про удержание или ретейк.",
         },
     },
 }
@@ -507,30 +507,39 @@ class RivalMemory:
 
 SPICE_RULES = {
     "soft": {"tr": "Küfürsüz, tatlı sert.", "en": "No swearing, playful.", "ru": "Без мата, по-доброму."},
-    "normal": {"tr": "Sert ve iğneleyici ol, hafif argo serbest ama küfür yok.",
-               "en": "Sharp and cutting, light slang ok, no swearing.",
-               "ru": "Жёстко и колко, лёгкий сленг можно, без мата."},
-    "spicy": {"tr": "Çok sert ve toxic-komik ol, hafif küfür serbest.",
-              "en": "Brutal and toxic-funny, mild swearing allowed.",
-              "ru": "Очень жёстко и токсично-смешно, лёгкий мат можно."},
+    "normal": {"tr": "İğneleyici ol, hafif argo serbest ama ağır küfür ve hakaret yok.",
+               "en": "Sharp and witty, light slang ok, no swearing or slurs.",
+               "ru": "Колко и остроумно, лёгкий сленг можно, без мата."},
+    "spicy": {"tr": "Sert ve iğneleyici ol, hafif oyuncu argosu/küfrü serbest ama ırk/engellilik/cinsiyet/aile hakareti KESİNLİKLE yasak.",
+              "en": "Sharp trash talk, mild gamer swearing ok, but NEVER use slurs (ableist/racial/homophobic) or personal abuse.",
+              "ru": "Жёсткий и колкий треш-ток, лёгкий сленг можно, но БЕЗ оскорблений по признакам и мамкоёбства."},
 }
 
 # Oyun sohbeti üslubu: gerçek oyuncu gibi kısa, küçük harf, çeviri kokmayan, karşının lafını tekrarlamayan
 CHAT_STYLE = {
-    "tr": "Gerçek bir Türk CS oyuncusu gibi yaz: kısa, doğal, küçük harfle, sokak ağzıyla.",
-    "en": "Type like a real CS player: short, natural, lowercase, casual.",
-    "ru": "Пиши как настоящий игрок: коротко, естественно, строчными, по-простому.",
+    "tr": "Gerçek bir Türk CS oyuncusu gibi yaz: kısa, doğal, küçük harfle, sokak ağzıyla. Yapay kitap cümlesi kurma.",
+    "en": "Type like a real CS2 player in text chat: short, casual, lowercase, punchy. No essay-speak or robotic filler.",
+    "ru": "Пиши как живой игрок CS2 в чате: коротко, естественно, строчными, без канцелярита и шаблонов.",
 }
 
 # Küçük modeller talimatı en sondaysa dinliyor: cevap isteği mesajın hemen altında
 REPLY_HINT = {
-    "tr": "Bu mesaja özel cevap ver, onun kelimelerini tekrarlama. Cevap:",
-    "en": "Answer this exact message, don't repeat their words. Reply:",
-    "ru": "Ответь именно на это, не повторяя его слов. Ответ:",
+    "tr": "Yalnızca son mesaja uygun 1 kısa cevap yaz; kelimelerini tekrarlama, alakasız 'rotate/site' tavsiyesi verme. Cevap:",
+    "en": "Reply directly to what they actually meant in 3-9 casual words; do NOT echo their words and do NOT give random 'rotate' advice. Reply:",
+    "ru": "Ответь именно по смыслу этого сообщения (3-9 слов); не повторяй его слова и не пиши случайное 'ротейт'. Ответ:",
 }
 
 _QUOTES = "\"'“”„«»‘’`´"
+_CHEAT_ACCUSE = re.compile(r"(?<!\w)(hile\w*|cheat\w*|wh|wall\w*|aimbot|чит\w*)(?!\w)", re.I)
+_AI_ACCUSE = re.compile(r"(?<!\w)(bot+|ai|a\.i|yapay ?zeka|robot|бот)(?!\w)", re.I)
 _BOT_ACCUSE = re.compile(r"(?<!\w)(bot+|ai|a\.i|yapay ?zeka|robot|hile\w*|cheat\w*|wh|wall\w*|aimbot|бот|чит\w*)(?!\w)", re.I)
+
+_SLUR_RE = re.compile(
+    r"(?<!\w)(?:retard\w*|fag(?:got)?s?|nigg(?:er|a)s?|trann(?:y|ies)|spastic|mongoloid|"
+    r"kys|kill yourself|özürlü|spastik|ibne\w*|anan[ıi]|bac[ıi]n[ıi]|"
+    r"пидор\w*|педик\w*|даун\w*|негр\w*|чурк[аи]|хач\w*|мать твою|мамку)(?!\w)",
+    re.I | re.UNICODE,
+)
 
 _BOT_DEFLECT = {
     "tr": ["skora bak önce, sonra suçla", "tabloda kim üstte o belli", "hileye bağlamak kolay reis",
@@ -539,43 +548,109 @@ _BOT_DEFLECT = {
            "its called aim", "less crying more fragging"],
     "ru": ["сначала глянь на счёт", "легко валить на читы", "посмотри демку потом говори", "это называется аим"],
 }
+_AI_DEFLECT = {
+    "tr": ["bot değil bilek konuşuyor", "klavyede kanlı canlı ben varım", "skora bak kim botmuş", "yok kanka bayağı insanım"],
+    "en": ["not a bot just better aim", "alive and well behind the keyboard", "check the scoreboard first", "just built different ngl"],
+    "ru": ["не бот просто руки прямые", "живой я тут сижу", "на счёт глянь сначала"],
+}
+
+
+def contains_slur(text: str) -> bool:
+    """Ağır nefret söylemi, engellilik/ırk/cinsel yönelim/aile hakareti içeriyor mu."""
+    return bool(_SLUR_RE.search(text or ""))
+
+
+def short_player_name(name: str) -> str:
+    """Uzun veya cümle şeklindeki Steam adlarını temizler; çok uzunsa boş döner (saçma ek olmasın)."""
+    s = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", name or "").strip()
+    s = re.sub(r"https?://\S+|\S+\.(?:com|net|org|ru|tv|gg)\b", "", s, flags=re.I).strip()
+    s = " ".join(s.split())
+    if not s or len(s) > 14 or len(s.split()) > 2:
+        return ""
+    return s
 
 
 def _norm_words(text: str) -> List[str]:
-    t = (text or "").lower().replace("i̇", "i")
+    t = (text or "").lower().replace("i̇", "i").replace("’", "'")
     return [w for w in re.findall(r"[\wçğıöşüа-яё]+", t) if len(w) >= 2]
 
 
 def repeats_recent(reply: str) -> bool:
-    """Bu cevap son yazılanlardan biriyle (neredeyse) aynı mı? Küçük modeller aynı satırı tekrar basabiliyor."""
+    """Bu cevap son yazılanlardan biriyle (neredeyse) aynı mı? Küçük modeller aynı kalıpları basabiliyor."""
     try:
         import identity
         prev = identity.recent()[:-1]  # sonuncusu bu cevabın kendisi
     except Exception:
         return False
-    a = set(_norm_words(reply))
+    a = _norm_words(reply)
+    sa = set(a)
+    if not sa:
+        return False
+    a_trigrams = {tuple(a[i:i + 3]) for i in range(len(a) - 2)} if len(a) >= 4 else set()
     for p in prev:
-        b = set(_norm_words(p))
-        if a and b and len(a & b) / max(len(a), len(b)) >= 0.8:
+        b = _norm_words(p)
+        sb = set(b)
+        if not sb:
+            continue
+        if len(sa & sb) / max(len(sa), len(sb)) >= 0.55:
             return True
+        if a_trigrams and len(b) >= 4:
+            b_trigrams = {tuple(b[i:i + 3]) for i in range(len(b) - 2)}
+            if a_trigrams & b_trigrams:
+                return True
     return False
 
 
+_NUM_WORDS = {
+    "zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
+    "sıfır": "0", "bir": "1", "iki": "2", "üç": "3", "uc": "3", "dört": "4", "dort": "4", "beş": "5", "bes": "5",
+    "один": "1", "два": "2", "три": "3", "четыре": "4", "пять": "5",
+}
+
+
+def _echo_tokens(text: str) -> List[str]:
+    t = (text or "").lower().replace("i̇", "i").replace("’", "'")
+    out: List[str] = []
+    for w in re.findall(r"[\wçğıöşüа-яё]+", t):
+        w = _NUM_WORDS.get(w, w)
+        if len(w) >= 5 and w.endswith("s") and not w.endswith("ss"):
+            w = w[:-1]
+        if len(w) >= 2 or w.isdigit():
+            out.append(w)
+    return out
+
+
 def echoes(reply: str, msg: str) -> bool:
-    """Cevap karşının mesajını tekrar mı ediyor? ("ai gibi mk" -> "sen de ai gibi mk")"""
-    a, b = _norm_words(reply), _norm_words(msg)
-    if len(b) < 2 or not a:
+    """Cevap karşının mesajını tekrar mı ediyor? ("ai gibi mk" -> "sen de ai gibi mk", "i play valo 2 years" -> "two years?")"""
+    a, b = _echo_tokens(reply), _echo_tokens(msg)
+    if not a or not b:
         return False
-    common = sum(1 for w in set(b) if w in set(a))
-    return common / len(set(b)) >= 0.6
+    sa, sb = set(a), set(b)
+    if len(b) == 1:
+        # Tek kelimelik mesajı aynen soru/alıntı olarak başa koyma ("autogay? ...", "tupoy? ...")
+        if a[0] == b[0] or (b[0] in a and len(a) <= 4):
+            return True
+        return False
+    raw_msg = " ".join(b)
+    raw_rep = " ".join(a)
+    if len(raw_msg) >= 4 and raw_msg in raw_rep:
+        return True
+    common = len(sa & sb)
+    if common / len(sb) >= 0.55:
+        return True
+    # "two years?", "silver 5, 5v4" gibi cevabın neredeyse tamamının karşı mesajdan kopyalandığı kısa ekolar
+    if len(a) <= 4 and common / len(sa) >= 0.6:
+        return True
+    return False
 
 
 def is_bot_accusation(msg: str) -> bool:
     return bool(_BOT_ACCUSE.search(msg or ""))
 
 
-def bot_deflect(lang: str) -> str:
-    return random.choice(_BOT_DEFLECT.get(lang, _BOT_DEFLECT["tr"]))
+def bot_deflect(lang: str, msg: str = "") -> str:
+    pool = _BOT_DEFLECT if _CHEAT_ACCUSE.search(msg or "") else _AI_DEFLECT
+    return random.choice(pool.get(lang, pool["tr"]))
 
 
 def humanize_chat(text: str, lang: str = "tr", max_words: int = 12) -> str:
@@ -584,9 +659,10 @@ def humanize_chat(text: str, lang: str = "tr", max_words: int = 12) -> str:
     if not t:
         return ""
     t = t.splitlines()[0].strip()
-    for q in _QUOTES:
-        t = t.replace(q, "") if q in "\"“”„«»`´" else t
-    t = t.strip(" '’‘")
+    t = t.replace("’", "'").replace("‘", "'")
+    for q in "\"“”„«»`´":
+        t = t.replace(q, "")
+    t = t.strip(" '")
     t = re.sub(r"[!¡]+", "", t)                       # ünlem yok
     t = re.sub(r"\s*,\s*(lan|kanka|reis|mk|bro|aga)\s*,", r" \1", t, flags=re.I)  # "önce, lan, gel" -> "önce lan gel"
     t = re.sub(r"\s{2,}", " ", t).strip()
@@ -605,7 +681,7 @@ def humanize_chat(text: str, lang: str = "tr", max_words: int = 12) -> str:
 
 _HARD_LIMITS = {
     "tr": "ASLA ırk, din, cinsiyet, engellilik, aile/anne üzerinden hakaret, tehdit veya gerçek hayat kişisel bilgisi kullanma. Sadece oyun, skor ve oynanış.",
-    "en": "NEVER use slurs, race/religion/gender/disability, family/mom jokes, threats or real-life personal info. Only the game, score and gameplay.",
+    "en": "NEVER use slurs (no ableist/racial/homophobic words), family/mom jokes, threats or real-life personal info. Only the game, score and gameplay.",
     "ru": "НИКОГДА не трогай расу, религию, пол, инвалидность, семью/маму, угрозы или личную жизнь. Только игра, счёт и геймплей.",
 }
 
@@ -622,27 +698,23 @@ def build_banter_prompt(
     """(system_prompt, user_prompt) döndürür."""
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     prof = mode_profile(ctx.get("mode", ""))
-    mode_label = _lang_pick(prof["label"], lang)
     tone = _lang_pick(prof["tone"], lang)
     spice_rule = _lang_pick(SPICE_RULES.get(spice, SPICE_RULES["normal"]), lang)
-    mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")), {})
-    flavor = _lang_pick(mprof.get("flavor", {}), lang) if mprof else ""
-
-    facts_s = chat_facts(ctx, sender, lang)
+    facts_s = chat_facts(ctx, sender, lang, include_flavor=False)
     hist_s = " | ".join(f"{w}: {t}" for w, t in history[-4:])
     style = CHAT_STYLE[lang]
     return _banter_texts(lang, sender, msg, is_enemy, tone, spice_rule, facts_s, hist_s, style)
 
 
-def chat_facts(ctx: Dict[str, Any], sender: str = "", lang: str = "tr") -> str:
+def chat_facts(ctx: Dict[str, Any], sender: str = "", lang: str = "tr", include_flavor: bool = False) -> str:
     """Sohbet istemleri için gerçek oyun bilgileri (skor, K/D, harita, kim kimi vurdu)."""
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     prof = mode_profile(ctx.get("mode", ""))
     mode_label = _lang_pick(prof["label"], lang)
-    mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")), {})
-    flavor = _lang_pick(mprof.get("flavor", {}), lang) if mprof else ""
     facts: List[str] = []
     if ctx.get("map"):
+        mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")), {}) if include_flavor else {}
+        flavor = _lang_pick(mprof.get("flavor", {}), lang) if mprof else ""
         facts.append(f"map={map_display(ctx['map'])}" + (f" ({flavor})" if flavor else ""))
     facts.append(f"mode={mode_label}")
     if ctx.get("score_us") is not None and prof.get("economy") is not None and ctx.get("mode") not in ("deathmatch", "armsrace"):
@@ -667,35 +739,130 @@ def chat_facts(ctx: Dict[str, Any], sender: str = "", lang: str = "tr") -> str:
 def _banter_texts(lang: str, sender: str, msg: str, is_enemy: bool, tone: str, spice_rule: str,
                   facts_s: str, hist_s: str, style: str) -> Tuple[str, str]:
     if lang == "tr":
-        who = "karşı takımdan" if is_enemy else "kendi takım arkadaşın"
+        who = "karşı takımdan" if is_enemy else "sohbetten"
         system = (
-            "Sen CS2 oynayan, hazırcevap ve iğneleyici bir Türk oyuncusun. Biri sana laf atınca cevap verirsin.\n"
+            "Sen CS2 oynayan, hazırcevap ve iğneleyici bir Türk oyuncusun. Biri sana laf atınca kısa cevap verirsin.\n"
             f"Ton: {tone}\n{spice_rule}\n{_HARD_LIMITS['tr']}\n"
-            + ("Takım arkadaşı olduğu için takımı bozma, laf sok ama maça dön.\n" if not is_enemy else "")
-            + "Verilen gerçek bilgileri (skor, K/D, harita, bölge) kullan, uydurma. "
-            "SADECE oyun sohbetine yazılacak tek cümle yaz, en fazla 10 kelime, tırnak veya isim öneki yok.\n" + style
+            + ("Takım/arkadaş sohbeti olduğu için kavga büyütme, esprili geçiştir.\n" if not is_enemy else "")
+            + "Kurallar: Yalnızca verilen gerçek bilgileri kullan, skor/K/D üstün değilse hava atma. "
+            "Karşının kelimesini soru diye tekrarlama ('X?' yapma), alakasız 'rotate/site' uydurma, yapay cümle kurma.\n"
+            "SADECE oyun sohbetine yazılacak tek kısa cümle (3-9 kelime), tırnak veya isim öneki yok.\n" + style
         )
         user = f"Durum: {facts_s}\n" + (f"Önceki laflar: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' yazdı: \"{msg}\"\n{REPLY_HINT['tr']}"
     elif lang == "ru":
-        who = "соперник" if is_enemy else "тиммейт"
+        who = "соперник" if is_enemy else "игрок"
         system = (
             "Ты дерзкий остроумный игрок CS2, отвечаешь на подколы в чате.\n"
             f"Тон: {tone}\n{spice_rule}\n{_HARD_LIMITS['ru']}\n"
-            "Используй только данные факты (счёт, K/D, карта), не выдумывай. "
-            "Одна фраза для чата, максимум 10 слов, без кавычек и имени в начале.\n" + style
+            "Правила: используй только данные факты (не хвались K/D, если отстаёшь). "
+            "Не повторяй слова соперника вопросом ('X?'), не выдумывай случайный 'ротейт'.\n"
+            "Одна фраза для чата, 3-9 слов, без кавычек и имени в начале.\n" + style
         )
         user = f"Факты: {facts_s}\n" + (f"Ранее: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' написал: \"{msg}\"\n{REPLY_HINT['ru']}"
     else:
-        who = "enemy" if is_enemy else "teammate"
+        who = "enemy" if is_enemy else "player"
         system = (
-            "You're a quick-witted, cocky CS2 player who fires back when someone talks trash in chat.\n"
+            "You're a quick-witted, cocky CS2 player replying in text chat.\n"
             f"Tone: {tone}\n{spice_rule}\n{_HARD_LIMITS['en']}\n"
-            + ("It's a teammate: clap back but don't tilt the team.\n" if not is_enemy else "")
-            + "Use only the given facts (score, K/D, map, spot), never invent stats. "
-            "Write ONE chat line, max 10 words, no quotes, no name prefix.\n" + style
+            + ("Friendly/same-side lobby vibe: keep it light, don't tilt teammates.\n" if not is_enemy else "")
+            + "Rules: Use only the given facts; only flex score or K/D if you are actually ahead. "
+            "Never echo their words back as a question ('X?'), avoid dramatic formal jargon or cliché 'nice try' openers, "
+            "and never give random 'let's rotate' advice.\n"
+            "Write ONE chat line, 3-9 words, no quotes, no name prefix.\n" + style
         )
         user = f"Facts: {facts_s}\n" + (f"Earlier: {hist_s}\n" if hist_s else "") + f"{who} '{sender}' typed: \"{msg}\"\n{REPLY_HINT['en']}"
     return system, user
+
+
+def build_chat_reply_prompt(
+    lang: str,
+    sender: str,
+    msg: str,
+    ctx: Dict[str, Any],
+    is_all: bool,
+    is_friend: bool,
+    memory: str = "",
+    persona: str = "",
+) -> str:
+    """Genel veya takım sohbeti AI cevabı için temiz, tek dilli kullanıcı istemi oluşturur."""
+    lang = lang if lang in ("tr", "en", "ru") else "tr"
+    facts = chat_facts(ctx, sender, lang, include_flavor=False)
+    char_mode = (persona or "").lower() == "custom"
+    if not char_mode and persona:
+        try:
+            from personas import is_character
+            char_mode = is_character(persona)
+        except Exception:
+            char_mode = False
+    style = (
+        {"tr": "Seçili rolün konuşma tarzını koru; kısa ve tek satır yaz.",
+         "en": "Stay unmistakably in your active role/character voice; 1 short chat line.",
+         "ru": "Сохраняй стиль выбранного персонажа; 1 короткая строка в чат."}[lang]
+        if char_mode else CHAT_STYLE[lang]
+    )
+    if lang == "en":
+        role = f"Your squad friend '{sender}'" if is_friend else (f"Player '{sender}'" if is_all else f"Teammate '{sender}'")
+        ch = "all chat" if is_all else "team chat"
+        tone_note = (
+            "Reply warmly/casually like a close buddy. NEVER insult or call them a noob."
+            if is_friend else (
+                "Reply casually like a teammate. Don't insult or tilt teammates."
+                if not is_all else
+                "Reply casually and on-topic. Don't insult unless they talked trash."
+            )
+        )
+        parts = [
+            f"{role} wrote in CS2 {ch}: '{msg}'.",
+            f"{tone_note} 3-9 words, 1 line. Never echo their words back, use plain conversational wording without formal adverbs, never invent positions/money/actions, and never say 'let's rotate' unless asked about strats.",
+            style,
+            f"Facts: {facts}",
+        ]
+        if memory:
+            parts.append(memory)
+        parts.append(REPLY_HINT["en"])
+        return "\n".join(parts)
+    if lang == "ru":
+        role = f"Твой друг '{sender}'" if is_friend else (f"Игрок '{sender}'" if is_all else f"Тиммейт '{sender}'")
+        ch = "общий чат" if is_all else "командный чат"
+        tone_note = (
+            "Ответь по-дружески как близкому бро, без подколов."
+            if is_friend else (
+                "Ответь как нормальный тиммейт, не токсичь на своих."
+                if not is_all else
+                "Ответь коротко и по теме, без лишней грубости."
+            )
+        )
+        parts = [
+            f"{role} написал в {ch} CS2: '{msg}'.",
+            f"{tone_note} 3-9 слов. Не выдумывай позиции, деньги и действия.",
+            style,
+            f"Факты: {facts}",
+        ]
+        if memory:
+            parts.append(memory)
+        parts.append(REPLY_HINT["ru"])
+        return "\n".join(parts)
+
+    role = f"Ekip arkadaşın '{sender}'" if is_friend else (f"Oyuncu '{sender}'" if is_all else f"Takım arkadaşın '{sender}'")
+    ch = "genel sohbete" if is_all else "takım sohbetine"
+    tone_note = (
+        "Çok samimi bir kanka gibi cevap ver, ASLA laf sokma ya da tersleme."
+        if is_friend else (
+            "Gerçek bir takım arkadaşı gibi doğal cevap ver, takımını bozma/hakaret etme."
+            if not is_all else
+            "Konuya uygun, esprili ve kısa cevap ver."
+        )
+    )
+    parts = [
+        f"{role} CS2 {ch} şunu yazdı: '{msg}'.",
+        f"{tone_note} 3-9 kelime. Konum, para ya da yapmadığın eylem uydurma; sorulmadıysa 'rotate' deme.",
+        style,
+        f"Durum: {facts}",
+    ]
+    if memory:
+        parts.append(memory)
+    parts.append(REPLY_HINT["tr"])
+    return "\n".join(parts)
 
 
 def build_taunt_prompt(lang: str, victim: str, ctx: Dict[str, Any], spice: str = "normal") -> Tuple[str, str]:
@@ -744,40 +911,40 @@ def build_taunt_prompt(lang: str, victim: str, ctx: Dict[str, Any], spice: str =
 
 _OFFLINE_COMEBACK = {
     "tr": {
-        "winning": ["Skor {us}-{them}, tabloya bak sonra yaz {name}.", "{us}-{them} öndeyiz {name}, klavyen hızlı elin yavaş.",
-                    "{name} skor ortada, sen yazmaya devam et."],
-        "losing": ["Maç bitmedi {name}, {them}-{us} sevinme erken.", "{name} skor geçici, rezillik kalıcı, bekle.",
-                   "Daha devre bitmedi {name}, sakin."],
-        "killed_him": ["{name} seni {n} kere indirdim, hala konuşuyor musun?", "{name} {n}-0 gidiyoruz, yazma oyna."],
-        "dm": ["{name} ısınma botu musun, dayanıklılık güzel.", "{name} DM'de bile aim'in tatilde."],
-        "generic": ["{name} yazmaya harcadığın enerjiyi aim'e harca.", "Klavye kahramanı {name} sahaya iniş yapsın.",
-                    "{name} chat'te Global, oyunda Silver."],
+        "winning": ["Skor {us}-{them}, tabloya bak sonra yaz{c_name}.", "{us}-{them} öndeyiz{c_name}, klavyen hızlı elin yavaş.",
+                    "{name_cap}skor ortada, sen yazmaya devam et."],
+        "losing": ["Maç bitmedi{c_name}, {them}-{us} sevinme erken.", "{name_cap}skor geçici, bekle görürsün.",
+                   "Daha devre bitmedi{c_name}, sakin."],
+        "killed_him": ["{name_cap}seni {n} kere indirdim, hala konuşuyor musun?", "{name_cap}{n}-0 gidiyoruz, yazma oyna."],
+        "dm": ["{name_cap}ısınma botu musun, dayanıklılık güzel.", "{name_cap}DM'de bile aim'in tatilde."],
+        "generic": ["{name_cap}yazmaya harcadığın enerjiyi aim'e harca.", "Klavye kahramanı sahaya iniş yapsın.",
+                    "{name_cap}chat'te Global, oyunda Silver."],
     },
     "en": {
-        "winning": ["Score's {us}-{them}, check it before typing {name}.", "{us}-{them}, fast keyboard slow hands {name}.",
-                    "{name} the scoreboard already replied."],
-        "losing": ["Not over {name}, {them}-{us} isn't a win yet.", "{name} enjoy the lead while it lasts.",
-                   "Half's not done {name}, relax."],
-        "killed_him": ["{name} I dropped you {n} times and you're still typing?", "{name} it's {n}-0 between us, play instead."],
-        "dm": ["{name} are you a warmup bot? Great stamina.", "{name} your aim's on vacation even in DM."],
-        "generic": ["{name} put that typing energy into your aim.", "Keyboard warrior {name}, try the actual game.",
-                    "{name} Global in chat, Silver in game."],
+        "winning": ["Score's {us}-{them}, check it before typing{c_name}.", "{us}-{them}, fast keyboard slow hands{c_name}.",
+                    "The scoreboard already replied{c_name}."],
+        "losing": ["Not over{c_name}, {them}-{us} isn't a win yet.", "Enjoy the lead while it lasts{c_name}.",
+                   "Half's not done{c_name}, relax."],
+        "killed_him": ["Dropped you {n} times and you're still typing{c_name}?", "It's {n}-0 between us{c_name}, play instead."],
+        "dm": ["Warmup bot energy{c_name}, great stamina.", "Your aim's on vacation even in DM{c_name}."],
+        "generic": ["Put that typing energy into your aim{c_name}.", "Keyboard warrior, try the actual game.",
+                    "Global in chat, Silver in game{c_name}."],
     },
     "ru": {
-        "winning": ["Счёт {us}-{them}, посмотри и пиши {name}.", "{name} табло уже ответило."],
-        "losing": ["Ещё не конец {name}, рано радуешься.", "{name} радуйся пока можешь."],
-        "killed_him": ["{name} я тебя {n} раз убил, а ты всё пишешь?"],
-        "dm": ["{name} ты разминочный бот?"],
-        "generic": ["{name} энергию бы в аим.", "{name} в чате глобал, в игре сильвер."],
+        "winning": ["Счёт {us}-{them}, посмотри и пиши{c_name}.", "Табло уже ответило{c_name}."],
+        "losing": ["Ещё не конец{c_name}, рано радуешься.", "Радуйся пока можешь{c_name}."],
+        "killed_him": ["Я тебя {n} раз убил, а ты всё пишешь{c_name}?"],
+        "dm": ["Ты разминочный бот{c_name}?"],
+        "generic": ["Энергию бы в аим{c_name}.", "В чате глобал, в игре сильвер{c_name}."],
     },
 }
 
 _OFFLINE_TAUNT = {
-    "tr": ["{name} yerden selam, kalk gel tekrar.", "{name} bir dahakine bilet al öyle gel.", "Sırada kim var, {name} gitti.",
-           "{name} izle ve öğren kanka.", "{name} spawn'a geri dön, ben burdayım."],
-    "en": ["{name} say hi to the floor.", "{name} buy a ticket next time.", "Who's next? {name}'s done.",
-           "{name} watch and learn.", "{name} back to spawn, I'm still here."],
-    "ru": ["{name} привет полу.", "{name} в следующий раз с билетом.", "Кто следующий? {name} всё."],
+    "tr": ["{name_cap}yerden selam, kalk gel tekrar.", "{name_cap}bir dahakine bilet al öyle gel.", "Sırada kim var, biri daha gitti.",
+           "{name_cap}izle ve öğren kanka.", "{name_cap}spawn'a geri dön, ben burdayım."],
+    "en": ["Say hi to the floor{c_name}.", "Buy a ticket next time{c_name}.", "Who's next, that's another one down.",
+           "Watch and learn{c_name}.", "Back to spawn{c_name}, I'm still here."],
+    "ru": ["Привет полу{c_name}.", "В следующий раз с билетом{c_name}.", "Кто следующий, минус один."],
 }
 
 
@@ -796,22 +963,29 @@ def offline_comeback(lang: str, sender: str, ctx: Dict[str, Any]) -> str:
             cands += pools["winning"]
         elif them > us:
             cands += pools["losing"]
+    short = short_player_name(sender)
     mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")))
-    if mprof:
+    if mprof and short:
         cands += _lang_pick(mprof["taunts"], lang)
     cands += pools["generic"]
     t = random.choice(cands)
-    return t.format(name=sender, us=us, them=them, n=n).replace("  ", " ").strip()
+    c_name = f" {short}" if short else ""
+    name_cap = f"{short}, " if short else ""
+    out = t.format(name=short or "bro", c_name=c_name, name_cap=name_cap, us=us, them=them, n=n)
+    return re.sub(r"\s{2,}", " ", out).strip()
 
 
 def offline_taunt(lang: str, victim: str, ctx: Dict[str, Any]) -> str:
     lang = lang if lang in _OFFLINE_TAUNT else "tr"
+    short = short_player_name(victim)
     cands = list(_OFFLINE_TAUNT[lang])
     mprof = MAP_PROFILES.get(map_key(ctx.get("map", "")))
-    if mprof:
+    if mprof and (short or victim):
         cands += _lang_pick(mprof["taunts"], lang)
-    name = victim or {"tr": "kanka", "en": "buddy", "ru": "бро"}[lang]
-    return random.choice(cands).format(name=name)
+    name = short or victim or {"tr": "kanka", "en": "buddy", "ru": "бро"}[lang]
+    c_name = f", {short}" if short else ""
+    name_cap = f"{short}, " if short else ""
+    return random.choice(cands).format(name=name, c_name=c_name, name_cap=name_cap)
 
 
 def bomb_timer_line(lang: str, team: str, secs_left: int, map_name: str, bomb_loc: str,

@@ -31,8 +31,8 @@ AREA_LABELS = {"chat": "💬 Sohbet", "info": "📡 İnfo", "praise": "🏆 Övg
 PERSONA_TO_TONE = {"grok": "sert", "argo": "argo", "troll": "esprili", "tryhard": "ciddi",
                    "coach": "koc", "cyborg": "robot", "custom": "argo"}
 
-# Alan başına ek olasılığı: infolar sık gelir, her birine ek eklemek spam olur
-_RATE = {"info": 0.55, "praise": 1.0, "chat": 0.8, "banter": 1.0}
+# Alan başına ek olasılığı: sık tekrar yapmamak için ölçülü
+_RATE = {"info": 0.25, "praise": 0.75, "chat": 0.50, "banter": 0.85}
 _CHARACTER_TONES: set = set()   # personas.py tarzları (ön ekleri daha seyrek)
 
 # ton -> dil -> alan -> ("ön"|"son", ek listesi)

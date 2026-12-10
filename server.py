@@ -5,7 +5,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Requ
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict
-from typing import Optional, Any
+from typing import Any, List, Optional
 
 from config import load_config, save_config, mask_secret
 from bot_service import bot_service, SOUNDBOARD_PHRASES
@@ -55,6 +55,13 @@ class ConfigModel(BaseModel):
     xai_model: Optional[str] = None
     selected_persona: Optional[str] = None
     custom_persona_prompt: Optional[str] = None
+    tts_engine: Optional[str] = None
+    stt_engine: Optional[str] = None
+    fast_tts_steps: Optional[int] = None
+    multilingual_reply: Optional[bool] = None
+    voice_languages: Optional[List[str]] = None
+    fresh_replies: Optional[bool] = None
+    local_ai_candidates: Optional[int] = None
     tts_voice: Optional[str] = None
     tts_rate: Optional[str] = None
     tts_pitch: Optional[str] = None
@@ -178,6 +185,8 @@ async def update_config(model: ConfigModel):
     if any(k in updates for k in ("gemini_api_key", "xai_api_key", "ai_provider", "selected_persona", "xai_model",
                                   "local_ai_url", "local_ai_model", "local_ai_fallback", "local_ai_device")):
         bot_service.brain.reload_client()
+        if "selected_persona" in updates and updates["selected_persona"] != prev_cfg.get("selected_persona"):
+            bot_service.brain.clear_history()
         bot_service._broadcast({"type": "provider_changed", "provider": bot_service.brain.active_provider()})
     if any(k in updates for k in ("hotkey", "listen_mode", "type_hotkey", "action_wheel_hotkey", "text_toggle_hotkey", "language_toggle_hotkey", "voice_toggle_hotkey", "ai_macro_keys_enabled")):
         bot_service.hotkey.reload()
@@ -193,7 +202,7 @@ async def update_config(model: ConfigModel):
         # Eğer kullanıcı manuel bir ses seçmediyse ve dinamik/persona modda değilse varsayılan sesi dile göre ayarla
         if "tts_voice" not in updates:
             cur_voice = str(saved.get("tts_voice", "dynamic") or "dynamic").strip()
-            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto"):
+            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto") and not cur_voice.startswith("fast:"):
                 voice_map = {"tr": "dynamic", "en": "en-US-ChristopherNeural", "ru": "ru-RU-DmitryNeural"}
                 auto_voice = voice_map.get(new_lang, "dynamic")
                 saved["tts_voice"] = auto_voice
@@ -291,7 +300,8 @@ class PersonModel(BaseModel):
 async def api_people():
     """Tanıdık oyuncular (ekip arkadaşları önce): kaç maç, haritalar, son konuşma."""
     from people_memory import people
-    return {"people": people.summary(40), "friends": people.friends()}
+    from conversation_log import log
+    return {"people": people.summary(40), "friends": people.friends(), "learning": log.stats()}
 
 
 @app.post("/api/people/friend")
@@ -498,34 +508,28 @@ async def test_voice():
 
 @app.get("/api/tts")
 async def get_tts(text: str, voice: Optional[str] = None):
-    import edge_tts
-    
     if not text.strip():
         raise HTTPException(status_code=400, detail="Metin boş olamaz")
-        
-    cfg = load_config()
-    lang = cfg.get("ai_language", "tr").lower()
-    if lang == "ru":
-        default_voice = "ru-RU-DmitryNeural"
-    elif lang == "en":
-        default_voice = "en-US-ChristopherNeural"
-    else:
-        default_voice = "tr-TR-AhmetNeural"
-    selected_voice = (voice or cfg.get("tts_voice") or default_voice).strip()
-    rate = cfg.get("tts_rate", "+10%")
-    pitch = cfg.get("tts_pitch", "+0Hz")
-    if selected_voice.lower() in ("dynamic", "random", "multi", "persona", "auto"):
-        _, selected_voice, _, rate, pitch = bot_service.audio._tts_voice_and_lang()
-    elif selected_voice.startswith("xai:") or selected_voice.lower() in ("eve", "ara", "leo", "rex", "sal", "mia"):
-        selected_voice = default_voice
-    
-    communicate = edge_tts.Communicate(text, selected_voice, rate=rate, pitch=pitch)
-    audio_bytes = bytearray()
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_bytes.extend(chunk["data"])
-            
-    return Response(content=bytes(audio_bytes), media_type="audio/mpeg")
+    res = await bot_service.audio.generate_speech_audio(text, voice=voice)
+    if res is None:
+        raise HTTPException(status_code=503, detail="Ses üretilemedi")
+    import io
+    import soundfile as sf
+    buf = io.BytesIO()
+    sf.write(buf, res[0], res[1], format="WAV", subtype="PCM_16")
+    return Response(content=buf.getvalue(), media_type="audio/wav")
+
+@app.get("/api/tts/status")
+async def tts_status():
+    """Hızlı yerel ses modelinin durumu (indiriliyor / yükleniyor / hazır / hata)."""
+    import fast_tts
+    return {"engine": load_config().get("tts_engine", "fast"), **fast_tts.status()}
+
+@app.get("/api/stt/status")
+async def stt_status():
+    """Yerel konuşma tanıma modelinin durumu."""
+    import local_stt
+    return {"engine": load_config().get("stt_engine", "local"), **local_stt.status()}
 
 @app.post("/api/auto_mode/toggle")
 async def toggle_auto_mode():

@@ -12,6 +12,7 @@ Ardışık konuşma kareleri bir parça (segment) oluşturur; parça bitince yaz
 from __future__ import annotations
 
 import io
+import re
 from collections import deque
 from typing import Any, Dict, List, Optional
 
@@ -132,6 +133,24 @@ def to_wav16k(mono: np.ndarray, sr: int) -> bytes:
     buf = io.BytesIO()
     sf.write(buf, mono, target, format="WAV", subtype="PCM_16")
     return buf.getvalue()
+
+
+# Oyunun kendi spikeri ve karakter telsizleri (İngilizce seslendirme): oyuncu konuşması değildir
+_RADIO = re.compile(
+    r"(throwing (?:a )?(?:grenade|smoke|flash\w*|fire|decoy|molotov)|(?:counter[- ]?)?terrorists? wins?|"
+    r"(?:the )?bomb has been (?:planted|defused)|fire in the hole|flashbang out|smoke out|grenade out|"
+    r"let'?s (?:roll|move out|do this)|(?:go,? )+(?:go)|sector clear|area secure|enemy (?:spotted|down)|need backup|"
+    r"affirmative|negative|roger that|cover me|hold this position|planting the bomb|defusing the bomb|"
+    r"i'?m planting the bomb|i'?m defusing the bomb|watch out|reloading)", re.I)
+
+
+def is_game_radio(text: str) -> bool:
+    """Cümlenin yarısından fazlası bilinen telsiz kalıbıysa oyunun kendi sesidir."""
+    t = re.sub(r"[^\w' -]+", " ", (text or "")).strip()
+    if not t:
+        return False
+    left = " ".join(_RADIO.sub(" ", t).split())
+    return len(left.split()) < 0.5 * len(t.split())
 
 
 def looks_like_echo(text: str, recent_bot_lines: List[str]) -> bool:

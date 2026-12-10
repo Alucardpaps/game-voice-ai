@@ -16,6 +16,9 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
+import attitude
+from conversation_log import log as convo_log
+
 MAX_PEOPLE = 500
 MAX_LINES = 20
 AUTO_FRIEND_MATCHES = 3   # aynı takımda bu kadar farklı maç = otomatik ekip arkadaşı
@@ -51,7 +54,22 @@ class PeopleMemory:
                     self._data = {}
             except Exception:
                 self._data = {}
+            self._backfill_mood(self._data)
         return self._data
+
+    @staticmethod
+    def _backfill_mood(data: Dict[str, Dict[str, Any]]) -> None:
+        """Tavır sisteminden önceki kayıtlar: eski konuşmalardan kişiye karşı tavır çıkarılır (bir kez)."""
+        from conversation_analysis import analyze_message
+        for p in data.values():
+            if "mood" in p:
+                continue
+            p["mood"] = 0.0
+            for ln in p.get("lines", []):
+                if ln.get("who") == "them":
+                    text = ln.get("text", "")
+                    ev = attitude.event_for(text, analyze_message(text)["intent"], channel=ln.get("ch") or "team")
+                    attitude.apply(p, ev, ln.get("m", ""), text)
 
     def save(self, force: bool = False) -> None:
         with _lock:
@@ -82,7 +100,7 @@ class PeopleMemory:
         if p is None:
             p = data[key] = {"name": name.strip(), "first_seen": time.time(), "last_seen": 0.0, "matches": 0,
                              "maps": [], "last_match": "", "lines": [], "team": 0, "enemy": 0, "greeted_match": "",
-                             "friend": None, "team_matches": []}
+                             "friend": None, "team_matches": [], "mood": 0.0}
         return p
 
     def known_before(self, name: str) -> bool:
@@ -91,7 +109,41 @@ class PeopleMemory:
             p = self._load().get(_k(name))
             return bool(p) and p.get("matches", 0) >= 1 and p.get("last_match") != self.match_id
 
-    def note_message(self, name: str, text: str, channel: str, is_enemy: Optional[bool] = None) -> Dict[str, Any]:
+    # ---- tavır
+    def stage(self, name: str) -> str:
+        """Bu kişiye karşı tavrımız: nemesis | tense | neutral | respect | close."""
+        with _lock:
+            p = self._load().get(_k(name))
+            return attitude.stage_of(p, self._friend_of(p))
+
+    def attitude_prompt(self, name: str, lang: str) -> str:
+        with _lock:
+            p = self._load().get(_k(name))
+            return attitude.prompt(p, lang, self._friend_of(p))
+
+    def note_event(self, name: str, event: str) -> None:
+        """Oyun olayı (ör. bizi öldürdü). Yalnızca konuştuğumuz kişiler için; yeni kayıt açmaz."""
+        with _lock:
+            p = self._load().get(_k(name))
+            if not p:
+                return
+            attitude.apply(p, event, self.match_id)
+            self._dirty = True
+        self.save()
+
+    def note_voice(self, label: str, text: str, intent: str, lang: str = "") -> None:
+        """Sesli söz: oyun konuşanın adını vermediği için kanal tek bir "kişi" sayılır."""
+        with _lock:
+            p = self._person(label)
+            p["voice"] = True
+            p["last_seen"] = time.time()
+            attitude.apply(p, attitude.event_for(text, intent, channel="team"), self.match_id, text)
+            self._dirty = True
+        convo_log.heard(label, text, ch="voice", intent=intent, lang=lang, map=self.match_map, match=self.match_id)
+        self.save()
+
+    def note_message(self, name: str, text: str, channel: str, is_enemy: Optional[bool] = None,
+                     intent: str = "", mentioned: bool = False, lang: str = "") -> Dict[str, Any]:
         """Gelen mesajı kaydeder. Döndürür: {"known": önceki maçtan tanınıyor mu, "first_in_match": bu maçtaki ilk mesajı mı}."""
         if not name or not text:
             return {"known": False, "first_in_match": False}
@@ -114,6 +166,15 @@ class PeopleMemory:
             p["lines"] = (p["lines"] + [{"who": "them", "text": text[:200], "map": self.match_map, "m": self.match_id,
                                           "ch": channel, "t": int(time.time())}])[-MAX_LINES:]
             self.match_convo.append((name.strip(), text[:200]))
+            if intent:
+                before = attitude.stage_of(p, self._friend_of(p))
+                ev = attitude.event_for(text, intent, channel=channel, mentioned=mentioned)
+                score = attitude.apply(p, ev, self.match_id, text)
+                after = attitude.stage_of(p, self._friend_of(p))
+                if before != after:
+                    print(f"[Tavır] {name}: {before} -> {after} ({score:.0f})")
+                convo_log.heard(name, text, ch=channel, intent=intent, lang=lang, map=self.match_map, match=self.match_id,
+                                side="enemy" if is_enemy else "", stage=after)
             self._dirty = True
         self.save()
         return {"known": known, "first_in_match": first}
@@ -175,6 +236,9 @@ class PeopleMemory:
             p["lines"] = (p["lines"] + [{"who": "me", "text": reply[:200], "map": self.match_map, "m": self.match_id,
                                           "ch": "", "t": int(time.time())}])[-MAX_LINES:]
             self.match_convo.append(("ben", reply[:200]))
+            from ai_brain import angle_for
+            convo_log.said(name, reply, angle_for(reply), map=self.match_map, match=self.match_id,
+                           stage=attitude.stage_of(p, self._friend_of(p)))
             self._dirty = True
         self.save()
 
@@ -208,8 +272,13 @@ class PeopleMemory:
             else:
                 parts.append(f"{p['name']} ile daha önce {p['matches'] - 1} maçta karşılaştın" + (f" ({maps})" if maps else "")
                              + (f". Önceki konuşmalar: {said}" if said else "") + ". Eski tanıdık gibi samimi konuş, eski cümleleri tekrarlama.")
-        if len(convo) > 1:
-            flow = " | ".join(f"{who}: {txt}" for who, txt in convo[:-1])
+        mood = attitude.prompt(p, lang, self._friend_of(p))
+        if mood:
+            parts.append(mood)
+        # Botun kendi cevapları akışa konmaz: küçük yerel modeller onları aynen kopyalayıp aynı cümlede takılıyordu
+        others = [(who, txt) for who, txt in convo[:-1] if who != "ben"]
+        if others:
+            flow = " | ".join(f"{who}: {txt}" for who, txt in others)
             parts.append({"en": f"This match's chat so far: {flow}", "ru": f"Чат этого матча: {flow}"}.get(
                 lang, f"Bu maçtaki konuşma akışı: {flow}"))
         return "\n".join(parts)
@@ -217,19 +286,24 @@ class PeopleMemory:
     # ---- selam
     GREETINGS = {
         "friend": {
-            "tr": ["Selam kanka {name}! Ekip toplandı, yakıyoruz!", "{name} kankam geldi, bu maç bizim!", "Ooo kanka {name}, hazır mısın?"],
-            "en": ["Yo {name}, squad's here, let's go!", "{name} my guy! This one's ours.", "Ready, {name}? Let's cook!"],
-            "ru": ["Здарова, {name}! Пати в сборе, погнали!", "{name}, бро, этот матч наш!"],
+            "tr": ["selam kanka {name}, ekip toplandı", "{name} kankam gelmiş, bu maç bizim", "ooo kanka {name}, hazır mısın"],
+            "en": ["yo {name}, squad is here", "{name} my guy, let's get this one", "ready {name}, let's run it"],
+            "ru": ["здарова {name}, пати в сборе", "{name} бро, этот матч наш"],
         },
         "team": {
-            "tr": ["Selam kanka {name}, yine beraberiz!", "Ooo {name}, hoş geldin kanka!", "{name} kanka, özledik seni!"],
-            "en": ["Yo {name}, good to see you again!", "{name}! Back together again, nice.", "Ayy {name}, missed you bro!"],
-            "ru": ["Здарова, {name}, снова вместе!", "О, {name}, рад видеть, бро!"],
+            "tr": ["selam kanka {name}, yine beraberiz", "ooo {name}, hoş geldin kanka", "{name} kanka, özledik seni"],
+            "en": ["yo {name}, good to see you again", "{name} back on the squad, nice", "ayy {name}, good seeing you"],
+            "ru": ["здарова {name}, снова вместе", "о {name}, рад видеть бро"],
+        },
+        "cold": {
+            "tr": ["{name} yine mi sen, unutmadım", "ooo {name}, hesabımız vardı", "{name} hâlâ oynuyor musun sen"],
+            "en": ["{name}, you again. i remember", "oh {name}, we have unfinished business", "{name} still playing huh"],
+            "ru": ["{name}, опять ты. я помню", "о, {name}, у нас счёт не закрыт"],
         },
         "enemy": {
-            "tr": ["Selam {name}, yine mi sen? Bu sefer kolay yok!", "{name} kanka, geçen maçı unutmadık!", "Ooo {name}, yine karşı karşıyayız!"],
-            "en": ["Hey {name}, you again? Not going easy this time!", "{name}! We remember last game.", "Oh, {name} again, round two!"],
-            "ru": ["Привет, {name}, опять ты? В этот раз без поблажек!", "{name}! Прошлый матч помним."],
+            "tr": ["selam {name}, yine mi sen", "{name} kanka, geçen maçı unutmadık", "ooo {name}, yine karşı karşıyayız"],
+            "en": ["hey {name}, you again", "{name}, we remember last game", "oh {name} again, round two"],
+            "ru": ["привет {name}, опять ты", "{name}, прошлый матч помним"],
         },
     }
 
@@ -244,7 +318,7 @@ class PeopleMemory:
             self._dirty = True
         self.save()
         lang = lang if lang in ("tr", "en", "ru") else "tr"
-        kind = "friend" if friend else ("enemy" if side == "enemy" else "team")
+        kind = "cold" if attitude.stage_of(p, friend) in ("nemesis", "tense") else "friend" if friend else ("enemy" if side == "enemy" else "team")
         return random.choice(self.GREETINGS[kind][lang]).format(name=p["name"])
 
     # ---- panel
@@ -256,7 +330,10 @@ class PeopleMemory:
                      "last_seen": time.strftime("%Y-%m-%d %H:%M", time.localtime(p.get("last_seen", 0))),
                      "side": "enemy" if p.get("enemy", 0) > p.get("team", 0) else "team",
                      "friend": self._friend_of(p), "friend_set": p.get("friend"),
-                     "team_matches": len(p.get("team_matches", [])),
+                     "team_matches": len(p.get("team_matches", [])), "mood": round(float(p.get("mood", 0))),
+                     "stage": attitude.stage_of(p, self._friend_of(p)),
+                     "stage_label": attitude.LABEL[attitude.stage_of(p, self._friend_of(p))],
+                     "grudge": (p.get("grudge") or {}).get("text", ""),
                      "last": (p.get("lines") or [{}])[-1].get("text", "")} for p in items]
 
     def forget(self, name: Optional[str] = None) -> int:
@@ -267,6 +344,7 @@ class PeopleMemory:
             else:
                 n = len(data)
                 data.clear()
+                convo_log.forget()
             self._dirty = True
         self.save(force=True)
         return n

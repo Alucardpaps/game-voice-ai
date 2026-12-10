@@ -1,9 +1,17 @@
 import os
+import sys
 import json
 from typing import Any, Dict
 from paths import app_dir
 from footstep_detector import DEFAULTS as FOOTSTEP_DEFAULTS
 from voice_listener import DEFAULTS as TEAM_VOICE_DEFAULTS
+
+# Çıktı dosyaya/boruya yönlenince Windows kod sayfası Rusça metinde hata verip cevabı yarıda kesmesin
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass   # konsolsuz exe'de akış yok
 
 CONFIG_FILE = app_dir() / "config.json"
 # Bu açılışta config.json yoksa ilk kurulumdur (dil vb. bilgisayara göre otomatik seçilir)
@@ -30,6 +38,13 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "identity_words": "kanka, reis",  # ara sıra kullanılan hitaplar
     "identity_avoid": "",             # asla kullanılmayacak kelimeler                # oyundaki adın (isteğe bağlı; GSI gelmeden kendi mesajlarını tanır)
     "custom_persona_prompt": "Sen esprili bir Türk oyuncususun. Kısa ve komik cevaplar ver.",
+    "multilingual_reply": True,       # başka dilde yazan/konuşana kendi dilinde cevap + "sistem dilinde konuş" ricası
+    "voice_languages": ["tr", "en", "ru"],  # takım/Discord sesinde denenecek diller
+    "fresh_replies": True,            # övgü/teselli/selam gibi hazır cevaplar yerine AI ile özgün cevap (AI yetişmezse hazır)
+    "local_ai_candidates": 3,         # yerel AI yeterince hızlıysa kaç aday cevap üretip en özgününü seçsin (1 = kapalı)
+    "tts_engine": "fast",             # fast: yerel Supertonic 3 (hazır değilse Edge) · edge: yalnızca Edge-TTS
+    "stt_engine": "local",            # local: yerel Qwen3-ASR (hazır değilse çevrimiçi) · online: Google/xAI
+    "fast_tts_steps": 5,              # yerel ses kalitesi: 5 hızlı · 8 daha pürüzsüz
     "tts_voice": "tr-TR-AhmetNeural",
     "tts_rate": "+10%",
     "tts_pitch": "+0Hz",

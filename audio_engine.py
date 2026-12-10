@@ -15,6 +15,9 @@ from config import load_config
 
 import random
 
+import fast_tts
+import languages
+
 XAI_STT_URL = "https://api.x.ai/v1/stt"
 XAI_TTS_URL = "https://api.x.ai/v1/tts"
 XAI_VOICES = {"eve", "ara", "leo", "rex", "sal", "mia"}
@@ -161,6 +164,40 @@ def tts_cache_put(key: str, raw: bytes, ext: str, decoded=None) -> None:
             _TTS_MEM[key] = decoded
             while len(_TTS_MEM) > _TTS_MEM_MAX:
                 _TTS_MEM.popitem(last=False)
+
+
+# Yabancı dilde cevap okunurken Edge yedeği: (erkek, kadın). Listede olmayan dillerde çok dilli sesler okur.
+NATIVE_EDGE_VOICES = {
+    "tr": ("tr-TR-AhmetNeural", "tr-TR-EmelNeural"),
+    "ru": ("ru-RU-DmitryNeural", "ru-RU-SvetlanaNeural"),
+    "uk": ("uk-UA-OstapNeural", "uk-UA-PolinaNeural"),
+    "pl": ("pl-PL-MarekNeural", "pl-PL-ZofiaNeural"),
+    "ro": ("ro-RO-EmilNeural", "ro-RO-AlinaNeural"),
+    "cs": ("cs-CZ-AntoninNeural", "cs-CZ-VlastaNeural"),
+    "ar": ("ar-EG-ShakirNeural", "ar-EG-SalmaNeural"),
+    "el": ("el-GR-NestorasNeural", "el-GR-AthinaNeural"),
+    "de": ("de-DE-FlorianMultilingualNeural", "de-DE-SeraphinaMultilingualNeural"),
+    "fr": ("fr-FR-RemyMultilingualNeural", "fr-FR-VivienneMultilingualNeural"),
+}
+_MULTI_EDGE_VOICES = ("en-US-AndrewMultilingualNeural", "en-US-AvaMultilingualNeural")
+
+
+def native_edge_voice(lang: str, female: bool) -> str:
+    return NATIVE_EDGE_VOICES.get(lang, _MULTI_EDGE_VOICES)[1 if female else 0]
+
+
+def _percent(value: str) -> float:
+    try:
+        return int(str(value).replace("%", "").replace("+", "")) / 100.0
+    except ValueError:
+        return 0.0
+
+
+def _hz(value: str) -> int:
+    try:
+        return int(str(value).replace("Hz", "").replace("+", ""))
+    except ValueError:
+        return 0
 
 
 class AudioEngine:
@@ -781,7 +818,7 @@ class AudioEngine:
         sf.write(wav_buffer, audio_data, sample_rate, format="WAV", subtype="PCM_16")
         return wav_buffer.getvalue()
 
-    def _transcribe_xai(self, wav_bytes: bytes, language: str) -> str:
+    def _transcribe_xai(self, wav_bytes: bytes, language: str, any_language: bool = False) -> str:
         import requests
 
         config = load_config()
@@ -798,7 +835,8 @@ class AudioEngine:
             XAI_STT_URL,
             headers={"Authorization": f"Bearer {key}"},
             files={"file": ("audio.wav", wav_bytes, "audio/wav")},
-            data={"model": "grok-voice-transcribe-2.0", "language": lang},
+            # any_language: dil verilmez, model konuşulan dili kendisi tanır
+            data={"model": "grok-voice-transcribe-2.0", **({} if any_language else {"language": lang})},
             timeout=20,
         )
         resp.raise_for_status()
@@ -814,8 +852,59 @@ class AudioEngine:
         except Exception:
             return self.recognizer.recognize_google(recorded_audio, language=secondary_lang)
 
-    def transcribe_wav_bytes(self, wav_bytes: bytes) -> str:
+    def _transcribe_google_any(self, wav_bytes: bytes, own: str) -> str:
+        """Önce sistem dilinde dener; sonuç zayıfsa diğer dilleri aynı anda dener ve en güvenilirini seçer."""
+        from concurrent.futures import ThreadPoolExecutor
+        codes = {"tr": "tr-TR", "en": "en-US", "ru": "ru-RU", "de": "de-DE", "fr": "fr-FR", "es": "es-ES",
+                 "pt": "pt-PT", "it": "it-IT", "pl": "pl-PL", "ro": "ro-RO", "cs": "cs-CZ", "uk": "uk-UA"}
+        with sr.AudioFile(io.BytesIO(wav_bytes)) as source:
+            audio = self.recognizer.record(source)
+
+        def one(lang: str) -> Tuple[float, str]:
+            try:
+                res = self.recognizer.recognize_google(audio, language=codes[lang], show_all=True)
+            except sr.UnknownValueError:
+                return 0.0, ""
+            except Exception:
+                return -1.0, ""  # ağ/servis hatası
+            alts = (res or {}).get("alternative") if isinstance(res, dict) else None
+            if not alts:
+                return 0.0, ""
+            text = (alts[0].get("transcript") or "").strip()
+            conf = float(alts[0].get("confidence") or 0.5)
+            heard = languages.detect(text)
+            if heard == lang:
+                conf += 0.10   # metin gerçekten o dilde görünüyor
+            elif heard:
+                conf -= 0.25   # başka dilin kelimeleri çıktı: yanlış tanıma
+            return conf, text
+
+        first = one(own)
+        if first[0] >= 0.90:
+            return first[1]
+        others = [c for c in (load_config().get("voice_languages") or ["tr", "en", "ru"]) if c in codes and c != own]
+        with ThreadPoolExecutor(max_workers=max(1, len(others))) as pool:
+            results = list(pool.map(one, others))
+        if first[0] < 0 and all(r[0] < 0 for r in results):
+            raise sr.RequestError("Google STT ulaşılamıyor")
+        return max([(first[0] + 0.05, first[1]), *results], key=lambda r: r[0] if r[1] else -2.0)[1]
+
+    def transcribe_wav_bytes(self, wav_bytes: bytes, any_language: bool = False) -> str:
+        """any_language: konuşan başkasıysa (takım/Discord) sistem dili dışındaki dilleri de tanır."""
         config = load_config()
+        if (config.get("stt_engine") or "local").lower() == "local":
+            import local_stt
+            if local_stt.ensure_loading():
+                try:
+                    text = local_stt.transcribe(wav_bytes)
+                    if text is None and any_language:
+                        text = ""   # oyun/Discord sesinde anlamsız alfabe = gürültü
+                    if text is not None:
+                        print(f"[+] Algılanan Konuşma (yerel, {local_stt.status()['last_ms']} ms): '{text}'")
+                        return text
+                except Exception as e:
+                    print(f"[!] Yerel konuşma tanıma hatası, çevrimiçi tanımaya düşülüyor: {e}")
+        any_language = any_language and bool(config.get("multilingual_reply", True))
         lang = config.get("ai_language", "tr").lower()
         persona = config.get("selected_persona", "troll")
         if lang == "ru":
@@ -831,7 +920,7 @@ class AudioEngine:
 
         if xai_key:
             try:
-                text = self._transcribe_xai(wav_bytes, primary_lang)
+                text = self._transcribe_xai(wav_bytes, primary_lang, any_language)
                 if text:
                     print(f"[+] Algılanan Konuşma (xAI STT): '{text}'")
                     return text
@@ -839,7 +928,10 @@ class AudioEngine:
                 print(f"[!] xAI STT hatası, Google'a düşülüyor: {e}")
 
         try:
-            text = self._transcribe_google(wav_bytes, primary_lang, secondary_lang)
+            if any_language:
+                text = self._transcribe_google_any(wav_bytes, primary_lang[:2])
+            else:
+                text = self._transcribe_google(wav_bytes, primary_lang, secondary_lang)
             print(f"[+] Algılanan Konuşma ({primary_lang}): '{text}'")
             return text
         except sr.UnknownValueError:
@@ -900,6 +992,9 @@ class AudioEngine:
         base_rate = config.get("tts_rate") or "+12%"
         base_pitch = config.get("tts_pitch") or "+0Hz"
         engine = "edge"
+        if voice.startswith("fast:"):
+            # Yerel hızlı ses seçili: Edge yalnızca yedek, aynı cinsiyette
+            voice = native_edge_voice(lang, voice[5:6].upper() == "F")
 
         if voice.startswith("xai:") or voice.lower() in XAI_VOICES:
             xai_key = (config.get("xai_api_key") or os.getenv("XAI_API_KEY") or "").strip()
@@ -950,14 +1045,79 @@ class AudioEngine:
         self.last_used_pitch = base_pitch
         return engine, voice, lang, base_rate, base_pitch
 
-    async def generate_speech_audio(self, text: str) -> Optional[Tuple[np.ndarray, int]]:
+    def speech_plan(self, text: str, voice: Optional[str] = None) -> Dict[str, Any]:
+        """Bu cümle hangi motor, ses ve dille okunacak?
+
+        Metin sistem dilinden başka bir dildeyse o dilin sesi seçilir. "fast" yerel modeldir; hazır değilse
+        ya da hata verirse plandaki Edge sesi kullanılır. voice: panelden "aynı sesle tekrar çal" isteği.
+        """
+        config = load_config()
+        own = (config.get("ai_language") or "tr").lower()
+        engine, edge_voice, _lang, rate, pitch = self._tts_voice_and_lang(text)
+        chosen = (voice or config.get("tts_voice") or "").strip()
+        fixed = chosen[5:] if chosen.startswith("fast:") else ""
+        if voice and not fixed and "-" in voice:
+            engine, edge_voice = "edge", voice
+        lang = languages.foreign(text, own) or own
+        own_voice = edge_voice  # yabancı dilde de aynı kişi konuşsun: yerel ses bu seçimden türetilir
+        if lang != own:
+            if engine == "xai":
+                engine, edge_voice = "edge", native_edge_voice(lang, edge_voice in ("eve", "ara", "mia"))
+            else:
+                edge_voice = native_edge_voice(lang, fast_tts.is_female(edge_voice))
+        fast_voice = ""
+        if fixed or (engine == "edge" and (config.get("tts_engine") or "fast").lower() == "fast"):
+            if fast_tts.supports(lang):
+                fast_voice = fixed or fast_tts.pick_voice(own_voice)
+        return {"engine": engine, "edge_voice": edge_voice, "fast_voice": fast_voice, "lang": lang, "rate": rate, "pitch": pitch}
+
+    def _fast_key(self, plan: Dict[str, Any], text: str) -> str:
+        steps = int(load_config().get("fast_tts_steps") or fast_tts.DEFAULT_STEPS)
+        return tts_cache_key(f"fast3-{steps}-{plan['lang']}", plan["fast_voice"], plan["rate"], plan["pitch"], text)
+
+    def synth_fast(self, plan: Dict[str, Any], text: str) -> Optional[Tuple[np.ndarray, int]]:
+        """Yerel modelle sentez + önbellek (bloklar). Model hazır değilse None."""
+        pitch_factor = 1.0 + _hz(plan["pitch"]) / (200.0 if plan["fast_voice"].startswith("F") else 120.0)
+        pitch_factor = max(0.85, min(1.15, pitch_factor))
+        speed = 1.08 * (1.0 + _percent(plan["rate"]))
+        res = fast_tts.synthesize(text, plan["fast_voice"], plan["lang"], speed=speed / pitch_factor,
+                                  steps=int(load_config().get("fast_tts_steps") or fast_tts.DEFAULT_STEPS))
+        if res is None:
+            return None
+        # Perde: örnekleme hızı etiketi kaydırılır (hız yukarıda aynı oranda telafi edildi)
+        data, fs = res[0], int(round(res[1] * pitch_factor))
+        if fs != res[1]:
+            data, fs = self._resample(data, fs, res[1]), res[1]
+        try:
+            buf = io.BytesIO()
+            sf.write(buf, data, fs, format="MP3")
+            tts_cache_put(self._fast_key(plan, text), buf.getvalue(), ".mp3", (data, fs))
+        except Exception as e:
+            print(f"[!] Ses önbelleğe alınamadı: {e}")
+        return data, fs
+
+    async def generate_speech_audio(self, text: str, voice: Optional[str] = None) -> Optional[Tuple[np.ndarray, int]]:
         text = strip_name_prefix(text)
         if not text.strip():
             return None
 
         config = load_config()
-        engine, voice, lang, rate, pitch = self._tts_voice_and_lang(text)
+        plan = self.speech_plan(text, voice)
+        engine, lang, rate, pitch = plan["engine"], plan["lang"], plan["rate"], plan["pitch"]
+        voice = plan["edge_voice"]
         xai_key = (config.get("xai_api_key") or os.getenv("XAI_API_KEY") or "").strip()
+
+        # 0) Yerel hızlı model: internetsiz, ekran kartı kullanmaz. Yüklenmemişse arka planda yüklenir.
+        if plan["fast_voice"]:
+            cached = tts_cache_get(self._fast_key(plan, text))
+            if cached is None and await fast_tts.wait_ready():
+                try:
+                    cached = await asyncio.to_thread(self.synth_fast, plan, text)
+                except Exception as e:
+                    print(f"[!] Yerel ses hatası, Edge-TTS'e düşülüyor: {e}")
+            if cached is not None:
+                self.last_used_voice = f"fast:{plan['fast_voice']}"
+                return cached
 
         # 1) Önbellek: daha önce seslendirilmiş cümle -> internet beklemeden anında
         key = tts_cache_key(engine, voice, rate, pitch, text)
@@ -1007,6 +1167,8 @@ class AudioEngine:
             for fb in ("ru-RU-DmitryNeural", "ru-RU-SvetlanaNeural"):
                 if fb not in candidate_voices:
                     candidate_voices.append(fb)
+        elif lang in NATIVE_EDGE_VOICES:
+            candidate_voices += [v for v in (*NATIVE_EDGE_VOICES[lang], *_MULTI_EDGE_VOICES) if v not in candidate_voices]
         else:
             for fb in ("en-US-AndrewMultilingualNeural", "en-US-BrianMultilingualNeural"):
                 if fb not in candidate_voices:

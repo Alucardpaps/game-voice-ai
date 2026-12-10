@@ -452,7 +452,7 @@ class BotService:
             new_lang = cycle.get(current_lang, "tr")
 
         current_voice = str(cfg.get("tts_voice", "dynamic") or "dynamic").strip()
-        preserve_mode = current_voice.lower() in ("dynamic", "random", "multi", "persona", "auto")
+        preserve_mode = current_voice.lower() in ("dynamic", "random", "multi", "persona", "auto") or current_voice.startswith("fast:")
 
         if new_lang == "en":
             new_voice = current_voice if preserve_mode else "en-US-AndrewMultilingualNeural"
@@ -620,8 +620,7 @@ class BotService:
                     return
                 self.last_heard_text = user_text
                 self.audio.set_state("thinking")
-                import tone as tone_mod
-                bot_reply = await self.brain.generate_response(user_text, persona=tone_mod.persona_for("chat", load_config()))
+                bot_reply = await self._conversation_reply(user_text, voice=True)
 
                 import urllib.parse
                 item = {
@@ -676,7 +675,7 @@ class BotService:
         elif action == "lang":
             lang_updates = {"ai_language": value}
             cur_voice = str(cfg.get("tts_voice", "dynamic") or "dynamic").strip()
-            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto"):
+            if cur_voice.lower() not in ("dynamic", "random", "multi", "persona", "auto") and not cur_voice.startswith("fast:"):
                 voice_map = {"tr": "dynamic", "en": "en-US-AndrewMultilingualNeural", "ru": "ru-RU-DmitryNeural"}
                 lang_updates["tts_voice"] = voice_map.get(value, "dynamic")
             save_config(lang_updates)
@@ -720,6 +719,19 @@ class BotService:
         self.audio.set_state("idle")
         return reply
 
+    async def _conversation_reply(self, text: str, voice: bool = False) -> str:
+        """Panel ve bas-konuş sohbeti: sistem dilindeyse normal cevap; başka dildeyse o dilde cevap + dil ricası."""
+        import languages
+        import tone as tone_mod
+        cfg = load_config()
+        persona = tone_mod.persona_for("chat", cfg)
+        own = (cfg.get("ai_language") or "tr").lower()
+        their = languages.foreign(text, own) if cfg.get("multilingual_reply", True) else None
+        if not their:
+            return await self.brain.generate_response(text, persona=persona)
+        reply = await self.brain.reply_foreign(text, their, persona=persona, friend=True, voice=voice)
+        return languages.with_ask(reply, languages.ask_line(their, own))
+
     async def chat(self, text: str, mode: str = "ai", to_game: bool = False) -> Dict[str, Any]:
         """Uygulamadaki mesaj kutusu.
 
@@ -741,8 +753,7 @@ class BotService:
         self.last_heard_text = text
         self.audio.set_state("thinking")
         try:
-            import tone as tone_mod
-            reply = await self.brain.generate_response(text, persona=tone_mod.persona_for("chat", load_config()))
+            reply = await self._conversation_reply(text)
         except Exception as e:
             print(f"[!] Sohbet cevabı üretilemedi: {e}")
             reply = ""
@@ -845,7 +856,15 @@ class BotService:
 
     def schedule_tts_prewarm(self, delay: float = 5.0) -> None:
         """Hazır cümleleri arka planda önceden seslendir (tts_cache/)."""
-        if not self.loop or not load_config().get("tts_prewarm", True):
+        if not self.loop:
+            return
+        cfg = load_config()
+        if (cfg.get("tts_engine") or "fast").lower() == "fast":
+            if not self.voice_enabled:
+                return  # ses kapalı: model belleğe alınmaz, ilk seslendirmede yüklenir
+            import fast_tts
+            fast_tts.ensure_loading()
+        if not cfg.get("tts_prewarm", True):
             return
 
         async def _run():

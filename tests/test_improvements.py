@@ -166,7 +166,8 @@ def test_new_cs2_maps():
     assert cs2_context.map_display("cs_office") == "Office"
     assert "CT" in cs2_context.bomb_site_tip("de_thera", "CT", "A Site", "tr")
     assert cs2_context.bomb_site_tip("cs_office", "CT", "A Site", "tr") == ""
-    assert "Can" in cs2_context.offline_taunt("tr", "Can", {"map": "cs_italy"})
+    # Bazı hazır cümlelerde isim yok: rastgele tek seçime değil, havuza bakılır
+    assert any("Can" in cs2_context.offline_taunt("tr", "Can", {"map": "cs_italy"}) for _ in range(80))
 
 
 def test_extended_personas_voices_and_commands(monkeypatch):

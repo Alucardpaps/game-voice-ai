@@ -162,8 +162,8 @@ _add(GameProfile(
     window_needles=["counter-strike"],
     install_folders=["Counter-Strike Global Offensive", "Counter-Strike 2"],
     popular=True,
-    flavor_tr="CS2 sesli sohbetindesin. Site, eco, rush, rotate, utility, clutch jargonu kullan. En fazla 1-2 kısa cümle.",
-    flavor_en="You are in CS2 voice chat. Use site/eco/rotate/utility/clutch jargon. Max 1-2 short sentences.",
+    flavor_tr="CS2 sohbetindesin. Kısa, doğal ve gerçek oyuncu gibi konuş. Bilmediğin pozisyon veya aksiyon uydurma.",
+    flavor_en="You are in CS2 chat. Keep lines short, casual, and real. Never invent positions, money, or unperformed actions.",
     soundboard_tr=_fps_sb_tr() | {"call_8": "Flash atıyorum, girin!"},
     soundboard_en=_fps_sb_en() | {"call_8": "Flashing now, go in!"},
     soundboard_labels={

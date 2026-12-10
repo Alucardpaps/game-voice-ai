@@ -131,7 +131,7 @@ def test_reader_follows_recreated_and_truncated_log(tmp_path, monkeypatch):
     new = now.strftime("%m/%d %H:%M:%S")
     # 1) silinip yeniden oluşturuldu (oyun yeniden açıldı)
     log.unlink()
-    log.write_text(f"\ufeff{old}  [HERKES] eski: 10 dk önce\n{new}  [HERKES] Kaileena\u200e: ace failed\n", encoding="utf-8")
+    log.write_text(f"\ufeff{old}  [HERKES] eski: 10 dk önce\n{new}  [HERKES] Marlena\u200e: ace failed\n", encoding="utf-8")
     time.sleep(3.0)
     # 2) yeni satır eklendi
     with open(log, "a", encoding="utf-8") as f:

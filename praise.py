@@ -95,9 +95,9 @@ class ShotTracker:
 LINES: Dict[str, Dict[str, list]] = {
     "multi": {
         "tr": ["{k}. kill! Bu el {dmg} hasar, durdurun şunu!", "{k} tane indirdin, lobi seni konuşuyor!",
-               "{k}'ledin kanka, el senin!", "Bu el {k} kill, {dmg} hasar, MVP hazır!"],
+               "{k}'ledin kanka, el senin!", "Bu el {k} kill, {dmg} hasar, MVP hazır!", "{k} kill oldu bu el, aynen devam!"],
         "en": ["That's {k}! {dmg} damage this round, someone stop this guy!", "{k} down, the lobby is talking about you!",
-               "{k} kills, this round is yours!", "{k} kills, {dmg} damage, MVP loading!"],
+               "{k} kills, this round is yours!", "{k} kills, {dmg} damage, MVP loading!", "{k} down this round, keep rolling!"],
         "ru": ["Уже {k}! {dmg} урона за раунд, остановите его!", "{k} фрага, лобби в шоке!", "{k} килла, раунд твой!"],
     },
     "onetap": {
@@ -139,9 +139,12 @@ LINES: Dict[str, Dict[str, list]] = {
         "ru": ["{dmg} урона за {n} пули, он лоу!", "Прошил на {dmg} за {n} выстрела, добивайте!"],
     },
     "round_mvp": {
-        "tr": ["Bu el {k} kill, {dmg} hasar. MVP sensin!", "{dmg} hasar, {k} leş. El seninle geldi!"],
-        "en": ["{k} kills, {dmg} damage this round. MVP!", "{dmg} damage, {k} kills, you won us that one!"],
-        "ru": ["{k} фрага, {dmg} урона. MVP раунда!", "{dmg} урона и {k} килла, раунд твой!"],
+        "tr": ["Bu el {k} kill, {dmg} hasar. MVP sensin!", "{dmg} hasar, {k} leş. El seninle geldi!",
+               "Bu el {k} kill, MVP sensin!", "{k} leş aldın, eli sen getirdin!"],
+        "en": ["{k} kills, {dmg} damage this round. MVP!", "{dmg} damage, {k} kills, you won us that one!",
+               "{k} kills this round, MVP!", "{k} frags, you closed that one out!"],
+        "ru": ["{k} фрага, {dmg} урона. MVP раунда!", "{dmg} урона и {k} килла, раунд твой!",
+               "{k} килла за раунд, ты затащил!"],
     },
     "round_loss_dmg": {
         "tr": ["{dmg} hasar attın, sen yaptın üstüne düşeni.", "Kaybettik ama {dmg} hasar senden, sağlam."],
@@ -155,10 +158,10 @@ LINES: Dict[str, Dict[str, list]] = {
     },
     "form_summary": {
         "tr": ["Maçta {k}/{d}, ADR {adr}. Bugün sendesin!", "{k} kill {d} ölüm, el başı {adr} hasar. Taşıyorsun!",
-               "ADR {adr}, skor {k}/{d}. Bu formu bozma!"],
+               "ADR {adr}, skor {k}/{d}. Bu formu bozma!", "Skor {k}/{d}, bugün çok iyisin!", "{k} kill {d} ölüm, taşıyorsun!"],
         "en": ["{k}/{d} with {adr} ADR, you're carrying!", "{adr} ADR and {k} kills, today's your day!",
-               "Sitting at {k}/{d}, {adr} ADR. Keep it up!"],
-        "ru": ["{k}/{d}, ADR {adr}. Сегодня твой день!", "{k} фрагов, ADR {adr}, тащишь!"],
+               "Sitting at {k}/{d}, {adr} ADR. Keep it up!", "Sitting at {k}/{d}, you're carrying today!", "{k}/{d}, keep up this form!"],
+        "ru": ["{k}/{d}, ADR {adr}. Сегодня твой день!", "{k} фрагов, ADR {adr}, тащишь!", "{k}/{d}, отличная игра!"],
     },
     "mate_multi": {
         "tr": ["{name} {k}. kill, taşı bizi!", "{name} durmuyor, {k} oldu!", "Helal {name}, {k} tane!"],
@@ -185,8 +188,20 @@ class PraiseWriter:
         pool = LINES.get(kind, {}).get(lang) or LINES.get(kind, {}).get("tr") or []
         if not pool:
             return ""
-        recent = self._recent.setdefault(f"{kind}:{lang}", deque(maxlen=max(1, min(self._memory, len(pool) - 1))))
-        choices = [i for i in range(len(pool)) if i not in recent] or list(range(len(pool)))
+        indices = list(range(len(pool)))
+        # GSI hasar göndermediyse ("0 damage" / "0 ADR") sayısız kalıpları seç; hasar varsa hasarlı kalıpları tercih et
+        if "dmg" in kw and kind in ("multi", "round_mvp"):
+            if (kw.get("dmg") or 0) <= 0:
+                indices = [i for i in indices if "{dmg}" not in pool[i]] or indices
+            else:
+                indices = [i for i in indices if "{dmg}" in pool[i]] or indices
+        if "adr" in kw and kind == "form_summary":
+            if (kw.get("adr") or 0) <= 0:
+                indices = [i for i in indices if "{adr}" not in pool[i]] or indices
+            else:
+                indices = [i for i in indices if "{adr}" in pool[i]] or indices
+        recent = self._recent.setdefault(f"{kind}:{lang}", deque(maxlen=max(1, min(self._memory, len(indices) - 1))))
+        choices = [i for i in indices if i not in recent] or indices
         i = random.choice(choices)
         recent.append(i)
         try:

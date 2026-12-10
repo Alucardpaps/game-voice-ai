@@ -13,7 +13,7 @@ import threading
 from collections import deque
 from typing import Deque, Dict
 
-_recent: Deque[str] = deque(maxlen=6)
+_recent: Deque[str] = deque(maxlen=10)
 _lock = threading.Lock()
 
 DEFAULT_ABOUT = {
@@ -24,6 +24,17 @@ DEFAULT_ABOUT = {
     "ru": ("Уверенный, спокойный и остроумный игрок. Колкие шутки вместо дешёвых оскорблений, держится за команду, "
            "не теряет лицо при проигрыше."),
 }
+
+_TR_DEFAULT_WORDS = {"kanka", "reis", "aga", "hocam", "birader", "kral", "lan"}
+
+
+def _words_for_lang(words: str, lang: str) -> str:
+    """Varsayılan Türkçe hitapları ('kanka, reis') İngilizce/Rusça istemlere sızdırmaz."""
+    items = [w.strip() for w in (words or "").split(",") if w.strip()]
+    if not items or lang == "tr":
+        return ", ".join(items)
+    kept = [w for w in items if w.casefold() not in _TR_DEFAULT_WORDS]
+    return ", ".join(kept)
 
 
 def note_reply(text: str) -> None:
@@ -43,33 +54,38 @@ def card(cfg: Dict, lang: str = "tr") -> str:
     lang = lang if lang in ("tr", "en", "ru") else "tr"
     nick = (cfg.get("identity_nick") or cfg.get("player_name") or "").strip()
     about = (cfg.get("identity_about") or "").strip() or DEFAULT_ABOUT[lang]
-    try:
-        from personas import is_character
-        if is_character(cfg.get("selected_persona", "")):
-            # karakter tarzı (Tony Stark, Kadın Oyuncu...) kendi kişiliğini taşır: varsayılanı ekleme
-            about = (cfg.get("identity_about") or "").strip()
-            nick = ""
-    except Exception:
-        pass
-    words = (cfg.get("identity_words") or "").strip()
+    sel = (cfg.get("selected_persona") or "").lower()
+    if sel == "custom" and (cfg.get("custom_persona_prompt") or "").strip():
+        about = (cfg.get("identity_about") or "").strip()
+        nick = ""
+    else:
+        try:
+            from personas import is_character
+            if is_character(sel):
+                # karakter tarzı (Tony Stark, Kadın Oyuncu...) kendi kişiliğini taşır: varsayılanı ekleme
+                about = (cfg.get("identity_about") or "").strip()
+                nick = ""
+        except Exception:
+            pass
+    words = _words_for_lang(cfg.get("identity_words") or "", lang)
     avoid = (cfg.get("identity_avoid") or "").strip()
     # Son cevaplar isteme yazılmaz (küçük modeller listeyi kopyalıyordu); tekrarı cs2_context.repeats_recent eler
     if lang == "en":
-        parts = ["IDENTITY: " + (f"You are {nick}. " if nick else "") + about + " Always the same person, never an assistant."]
+        parts = ["IDENTITY: " + (f"You are {nick}. " if nick else "") + (about + " " if about else "") + "Stay in character, never sound like an assistant."]
         if words:
-            parts.append(f"Words you like to use now and then (not every line): {words}.")
+            parts.append(f"Favorite slang to sprinkle rarely: {words}.")
         if avoid:
             parts.append(f"Never use: {avoid}.")
     elif lang == "ru":
-        parts = ["ЛИЧНОСТЬ: " + (f"Ты {nick}. " if nick else "") + about + " Всегда один и тот же человек, не ассистент."]
+        parts = ["ЛИЧНОСТЬ: " + (f"Ты {nick}. " if nick else "") + (about + " " if about else "") + "Будь живым игроком, а не ассистентом."]
         if words:
-            parts.append(f"Любимые обращения (иногда, не в каждой фразе): {words}.")
+            parts.append(f"Любимые обращения (редко): {words}.")
         if avoid:
             parts.append(f"Никогда не используй: {avoid}.")
     else:
-        parts = ["KİMLİĞİN: " + (f"Sen {nick}'sin. " if nick else "") + about + " Hep aynı kişi gibi konuş, asistan gibi değil."]
+        parts = ["KİMLİĞİN: " + (f"Sen {nick}'sin. " if nick else "") + (about + " " if about else "") + "Hep aynı kişi gibi konuş, asistan gibi değil."]
         if words:
-            parts.append(f"Sevdiğin hitaplar (ara sıra, her cümlede değil): {words}.")
+            parts.append(f"Sevdiğin hitaplar (nadiren, her cümlede değil): {words}.")
         if avoid:
             parts.append(f"Asla kullanma: {avoid}.")
     return "\n".join(p for p in parts if p.strip())

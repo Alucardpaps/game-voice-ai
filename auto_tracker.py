@@ -5,7 +5,9 @@ import io
 import asyncio
 import threading
 import urllib.parse
-from conversation_analysis import decide_reply
+import attitude
+import languages
+from conversation_analysis import decide_reply, template
 import tone as tone_mod
 from calibration import recorder as calib
 from match_summary import MatchReport
@@ -526,6 +528,9 @@ class AutoGameTracker:
                         print(f"[*] Ses kaynağı kapandı ({src}), yeniden aranacak")
                         _close()
                 if cap is None:
+                    if (cfg.get("stt_engine") or "local").lower() == "local":
+                        import local_stt
+                        local_stt.ensure_loading()   # ilk cümle gelmeden model hazır olsun
                     exes = self._voice_source_exes(src)
                     pid = find_root_pid(exes) if exes else None
                     if not pid:
@@ -595,13 +600,17 @@ class AutoGameTracker:
         cfg = load_config()
         lang = (cfg.get("ai_language") or "tr").lower()
         try:
-            text = await asyncio.to_thread(self.bot.audio.transcribe_wav_bytes, wav)
+            text = await asyncio.to_thread(self.bot.audio.transcribe_wav_bytes, wav, True)  # her dilde konuşabilirler
         except Exception as e:
             print(f"[!] Takım sesi yazıya çevrilemedi: {e}")
             return
+        from conversation_analysis import is_stt_hallucination
+        from voice_listener import is_game_radio
         text = (text or "").strip()
-        if len(text.split()) < 2:
-            return  # tek kelime / anlaşılmadı: cevap verme
+        if len(text.split()) < 2 or is_stt_hallucination(text):
+            return  # tek kelime / gürültü tekrarı: cevap verme
+        if src == "game" and is_game_radio(text):
+            return  # oyunun kendi spikeri / karakter telsizi
         recent_bot = [h.get("bot", "") for h in self.bot.chat_history[-6:]]
         if looks_like_echo(text, recent_bot):
             return
@@ -624,15 +633,20 @@ class AutoGameTracker:
         people.match_convo.append(("discord" if src == "discord" else "takım (ses)", text[:200]))
         self.bot.audio.set_state("thinking")
         try:
-            reply = strip_name_prefix(await self._voice_reply(text, lang, channel="discord" if src == "discord" else "team") or "")
+            from conversation_analysis import analyze_message
+            people.note_voice(self.VOICE_LABEL[src], text, analyze_message(text)["intent"], languages.detect(text) or "")
+            reply_mode = "selective" if src == "game" else cfg.get("reply_mode", "most")
+            reply = strip_name_prefix(
+                await self._voice_reply(text, lang, channel="discord" if src == "discord" else "team",
+                                        reply_mode=reply_mode) or ""
+            )
         except Exception as e:
             print(f"[!] Takım sesine cevap üretilemedi: {e}")
             reply = ""
         status["last_reply"] = reply
         if reply:
-            people.match_convo.append(("ben", reply[:200]))
+            people.note_reply(self.VOICE_LABEL[src], reply)
         print(f"[Ses: {src}] '{text}' -> '{reply}'")
-        from conversation_analysis import analyze_message
         calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
                   intent=analyze_message(text)["intent"], replied=bool(reply))
         self.match_report.note_voice(replied=bool(reply))
@@ -1047,9 +1061,10 @@ class AutoGameTracker:
 
         # Hizli filtre: Gercek sohbet kanali icermeyen hicbir satiri isleme
         chat_markers = (
-            "[ALL]", "[TEAM]", "[CT]", "[T]", "[HERKES]",
+            "[ALL]", "[TEAM]", "[CT]", "[T]", "[AT]", "[HERKES]", "[TAKIM]",
+            "[ВСЕМ]", "[КОМАНДА]", "[КТ]", "[Т]",
             "(TEAM)", "(Terrorist)", "(Counter-Terrorist)",
-            "[all]", "[team]", "[ct]", "[t]", "[herkes]",
+            "[all]", "[team]", "[ct]", "[t]", "[at]", "[herkes]", "[takim]",
         )
         if not any(m in clean_line for m in chat_markers):
             return
@@ -1071,8 +1086,9 @@ class AutoGameTracker:
 
         # 3. CS2 sohbet formatını ara (MUTLAKA bir sohbet kanalı içermelidir)
         m = re.match(
-            r"^(?:(?:\*DEAD\*|\*SPEC\*|\[DEAD\]|\[SPEC\]|\*ÖLÜ\*|\[ÖLÜ\])\s*)?"
-            r"(\[ALL\]|\[HERKES\]|\[TEAM\]|\[CT\]|\[T\]|\(TEAM\)|\(Terrorist\)|\(Counter-Terrorist\))\s+"
+            r"^(?:(?:\*DEAD\*|\*SPEC\*|\[DEAD\]|\[SPEC\]|\*ÖLÜ\*|\[ÖLÜ\]|\[İZLEYİCİ\])\s*)?"
+            r"(\[ALL\]|\[HERKES\]|\[TEAM\]|\[TAKIM\]|\[CT\]|\[AT\]|\[T\]|\[ВСЕМ\]|\[КОМАНДА\]|\[КТ\]|\[Т\]|"
+            r"\(TEAM\)|\(Terrorist\)|\(Counter-Terrorist\))\s+"
             r"(.+)$",
             clean_line,
             re.IGNORECASE
@@ -1081,7 +1097,7 @@ class AutoGameTracker:
             return
 
         raw_channel = (m.group(1) or "").upper()
-        is_enemy_or_all = raw_channel in ("[ALL]", "[HERKES]")
+        is_enemy_or_all = raw_channel in ("[ALL]", "[HERKES]", "[ВСЕМ]")
 
         chat_body = m.group(2).strip()
         if ":" not in chat_body:
@@ -1154,16 +1170,20 @@ class AutoGameTracker:
         if not is_enemy_or_all and pre["intent"] == "frustration":
             self._note_team_mood()
         is_enemy_known = self._sender_is_enemy(clean_sender)
-        people.note_message(clean_sender, msg, "all" if is_enemy_or_all else "team", is_enemy=is_enemy_known)
+        low_msg = msg.lower()
+        people.note_message(clean_sender, msg, "all" if is_enemy_or_all else "team", is_enemy=is_enemy_known, intent=pre["intent"],
+                            mentioned=any(len(n) >= 3 and n in low_msg for n in known_self | {my_name_lower}),
+                            lang=languages.detect(msg) or "")
         side = "enemy" if is_enemy_known else "team"
-        if pre["mode"] == "none":
+        if pre["mode"] == "none" and not self._foreign_wants_reply(msg, lang, clean_sender, pre, not is_enemy_or_all or banter_ok):
             print(f"[Sohbet] cevapsız ({'all' if is_enemy_or_all else 'takım'}, {pre['intent']}) {clean_sender}: {msg}")
-            greet = people.greeting(clean_sender, lang, side)
-            if greet and self.loop:  # cevaplık mesaj değil ama eski tanıdık: yalnızca selam ver
-                asyncio.run_coroutine_threadsafe(self._send_chat_reply(clean_sender, greet, is_enemy_or_all), self.loop)
+            if pre["intent"] not in ("quiet_request", "noise", "tactical_info"):
+                greet = people.greeting(clean_sender, lang, side)
+                if greet and self.loop:  # cevaplık mesaj değil ama eski tanıdık: yalnızca selam ver
+                    asyncio.run_coroutine_threadsafe(self._send_chat_reply(clean_sender, greet, is_enemy_or_all), self.loop)
             return
 
-        # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı)
+        # Soğuma OYUNCU BAŞINA (moda göre; laf atana yarısı) + KANAL BAŞINA flood engeli
         cd = float(cs2_context.mode_profile(self.game_mode)["chat_cooldown"])
         if pre["mode"] == "banter":
             cd *= 0.5
@@ -1171,7 +1191,13 @@ class AutoGameTracker:
         self._last_chat_by = last_by
         if now - last_by.get(sender_lower, 0.0) < cd:
             return
+        last_ch = getattr(self, "_last_channel_reply", {})
+        self._last_channel_reply = last_ch
+        ch_gap = 3.5 if is_enemy_or_all else 1.0
+        if now - last_ch.get(is_enemy_or_all, 0.0) < ch_gap:
+            return
         last_by[sender_lower] = now
+        last_ch[is_enemy_or_all] = now
         self._last_chat_time = now
 
         print(f"[Oyun İçi Chat Algılandı {'(All Chat)' if is_enemy_or_all else '(Takım)'}] {clean_sender}: {msg}")
@@ -1179,6 +1205,66 @@ class AutoGameTracker:
             greet = people.greeting(clean_sender, lang, side)
             asyncio.run_coroutine_threadsafe(
                 self._process_chat_message(clean_sender, msg, is_enemy_or_all=is_enemy_or_all, greet=greet), self.loop)
+
+    # Oyun konuşanın adını vermiyor: ses kanalı tek kişi gibi hatırlanır
+    VOICE_LABEL = {"game": "Takım sesi", "discord": "Discord sesi"}
+
+    # Hazır cümle yerine AI'nin özgün cevap verdiği sosyal türler (info/silah/yardım hazır kalır: uydurma olmasın)
+    FRESH_INTENTS = ("encouragement", "praise", "thanks", "frustration")
+
+    # Özgün cevapta niyet kaymasın: övgüye laf sokma, sinirli arkadaşı daha da germe
+    FRESH_HINTS = {
+        "praise": {"tr": "Seni övdü: içten ve mütevazı teşekkür et, laf sokma.", "en": "They praised you: thank them warmly, no roasting.",
+                   "ru": "Тебя похвалили: поблагодари тепло, без подколов."},
+        "thanks": {"tr": "Sana teşekkür etti: samimi ve kısa karşılık ver.", "en": "They thanked you: answer warmly and briefly.",
+                   "ru": "Тебя поблагодарили: ответь тепло и коротко."},
+        "encouragement": {"tr": "Moral verdi: pozitif karşılık ver, sonraki ele motive et.", "en": "They cheered you up: stay positive about the next round.",
+                          "ru": "Тебя подбодрили: ответь позитивно про следующий раунд."},
+        "frustration": {"tr": "Morali bozuk ya da sinirli: sakinleştir, laf sokma.", "en": "They are tilted: calm them down, no roasting.",
+                        "ru": "Он на нервах: успокой, без подколов."},
+    }
+
+    @staticmethod
+    def _foreign_lang(text: str, lang: str) -> Optional[str]:
+        if not load_config().get("multilingual_reply", True):
+            return None
+        return languages.foreign(text, lang)
+
+    def _foreign_wants_reply(self, text: str, lang: str, who: str, decision: Dict[str, Any], allowed: bool = True) -> bool:
+        """Yabancı dildeki mesaj normalde cevapsız kalacaksa da arada bir "şu dilde söyle" denir.
+        Sus isteği, gürültü ve gerçek callout'a araya girilmez."""
+        if not allowed or decision["intent"] in ("quiet_request", "noise", "tactical_info") or not self._foreign_lang(text, lang):
+            return False
+        return decision["mode"] != "none" or languages.asks.due(who)
+
+    async def _foreign_reply(self, text: str, their: str, lang: str, who: str, decision: Dict[str, Any], *,
+                             sender: str = "", facts: str = "", persona: str = "", friend: bool = False,
+                             voice: bool = False, history=None, flame: bool = False) -> str:
+        """Karşıdakinin dilinde cevap + (arada bir) sistemin dilinde konuşma ricası."""
+        reply = ""
+        if decision["intent"] in ("info_request", "drop_request", "help_request"):
+            # Bilgi/istek: AI konum ya da söz uydurmasın
+            if their in languages.OWN_LANGS:
+                loc = self.get_enemy_callout(lang=their)
+                known = decision["intent"] == "info_request" and loc
+                reply = template("info_known", their, loc=loc) if known else template(decision["intent"], their)
+        else:
+            try:
+                reply = await asyncio.wait_for(self.bot.brain.reply_foreign(
+                    text, their, sender=sender, facts=facts, persona=persona, flame=flame or decision["mode"] == "banter",
+                    friend=friend, voice=voice, history=history, attitude=people.attitude_prompt(sender or who, "en")), timeout=7.0)
+            except asyncio.TimeoutError:
+                reply = ""
+            if reply and (cs2_context.echoes(reply, text) or cs2_context.contains_slur(reply)):
+                reply = ""
+        if not voice:
+            reply = cs2_context.humanize_chat(reply, their)
+        ask = ""
+        if not reply or languages.asks.due(who):
+            ask = languages.ask_line(their, lang)
+            languages.asks.mark(who)
+        print(f"[Dil] {their} -> {lang}: '{text}' cevap='{reply}' rica='{ask}'")
+        return languages.with_ask(reply, ask)
 
     def _sender_is_enemy(self, sender: str) -> Optional[bool]:
         """Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır (all chat'e takım arkadaşı da yazabilir)."""
@@ -1207,22 +1293,59 @@ class AutoGameTracker:
             known={"enemy_loc": self.get_enemy_callout(lang=lang)}, reply_mode=config.get("reply_mode", "most"),
         )
         print(f"[Sohbet] {sender}: {msg} -> tür={decision['intent']} cevap={decision['mode']}")
+        their = self._foreign_lang(msg, lang)
+        if their and self._foreign_wants_reply(
+                msg, lang, sender, decision, not is_enemy_or_all or bool(config.get("enemy_banter_enabled", True))):
+            if not self.rivals.allow_reply(sender):
+                return
+            is_friend = people.is_friend(sender)
+            history = self.rivals.lines(sender) or people.history_pairs(sender)
+            self.rivals.add_line(sender, sender, msg)
+            reply = await self._foreign_reply(
+                msg, their, lang, sender, decision, sender=sender, friend=is_friend, history=history,
+                facts=cs2_context.chat_facts(self._ctx_for(sender, "en"), sender, "en"),
+                flame=is_enemy_or_all and people.stage(sender) == "nemesis",
+                persona=tone_mod.persona_for("banter" if is_enemy_or_all else "chat", config))
+            if reply:
+                self.rivals.add_line(sender, "me", reply)
+            await self._send_chat_reply(sender, reply, is_enemy_or_all)
+            return
         if decision["mode"] == "none":
-            if greet:
+            if greet and decision["intent"] not in ("quiet_request", "noise", "tactical_info"):
                 await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return
+        is_friend = people.is_friend(sender)
+        stage = people.stage(sender)  # bu kişiye karşı tavrımız (maçlar arası hatırlanır)
         quick_reply = decision["reply"] if decision["mode"] == "template" else ""
-        if not quick_reply and is_enemy_or_all and cs2_context.is_bot_accusation(msg):
-            quick_reply = cs2_context.bot_deflect(lang)
+        ready_reply = ""  # AI özgün cevap üretemezse kullanılacak hazır cümle
+        if quick_reply and self._wants_fresh(decision, config):
+            ready_reply, quick_reply = quick_reply, ""
+        used_deflect = False
+        if (
+            not quick_reply
+            and not ready_reply
+            and is_enemy_or_all
+            and not is_friend
+            and sender_is_enemy is not False
+            and cs2_context.is_bot_accusation(msg)
+        ):
+            quick_reply = cs2_context.bot_deflect(lang, msg)
+            used_deflect = True
         if quick_reply:
             area = "banter" if is_enemy_or_all else "chat"
-            quick_reply = tone_mod.stylize(quick_reply, "chat", lang, tone_mod.tone_for(area, config), rate=1.0)
-        flame = decision["mode"] == "banter"
+            quick_reply = tone_mod.stylize(quick_reply, "chat", lang, tone_mod.tone_for(area, config))
+        # Kanlı bıçaklıysak sıradan lafına da iğneli cevap; kankaysak sataşması şaka sayılır
+        flame = decision["mode"] == "banter" or (
+            decision["mode"] == "ai" and is_enemy_or_all and stage == "nemesis" and bool(config.get("enemy_banter_enabled", True)))
+        if stage == "close":
+            flame = False
 
         if quick_reply:
             reply = quick_reply
-        elif not self.rivals.allow_reply(sender):
-            if greet:
+        elif ready_reply and not self.rivals.allow_reply(sender):
+            reply = ready_reply
+        elif not ready_reply and not self.rivals.allow_reply(sender):
+            if greet and decision["intent"] not in ("quiet_request", "noise", "tactical_info"):
                 await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return  # aynı kişiyle dakikada 4'ten fazla atışma yok (bot-bot döngüsü önlenir)
         else:
@@ -1232,83 +1355,79 @@ class AutoGameTracker:
             if greet:
                 memory += {"en": "\nYou already greet them separately; don't greet again.",
                            "ru": "\nПриветствие уже отправлено, не здоровайся снова."}.get(lang, "\nSelamı ayrıca verdin, tekrar selam verme.")
-            spice = tone_mod.spice_for(config)
-            if people.is_friend(sender):
+            spice = attitude.spice_for(stage, tone_mod.spice_for(config))
+            if is_friend:
                 flame = False  # ekip arkadaşına laf sokma, samimi cevap
             if not sender_is_enemy and spice == "spicy":
                 spice = "normal"  # rakip doğrulanmadı / takım arkadaşı: bir kademe yumuşak
-            if flame:
-                system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, bool(sender_is_enemy), spice)
-                if memory:
-                    user = f"{user}\n{memory}"
+
+            async def _ask_ai(extra_note: str = "") -> str:
+                if flame:
+                    system, user = cs2_context.build_banter_prompt(lang, sender, msg, ctx, history, bool(sender_is_enemy), spice)
+                    if memory:
+                        user = f"{user}\n{memory}"
+                    if extra_note:
+                        user = f"{user}\n{extra_note}"
+                    try:
+                        return await asyncio.wait_for(
+                            self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
+                    except asyncio.TimeoutError:
+                        return ""
+                persona = tone_mod.persona_for("banter" if is_enemy_or_all else "chat", config)
+                if (is_friend or not is_enemy_or_all) and persona == "grok" and (config.get("tone_chat") or "auto").lower() == "auto":
+                    persona = "argo"  # takım arkadaşına veya kankaya durduk yere grok küfür tonu kullanma
+                prompt = cs2_context.build_chat_reply_prompt(lang, sender, msg, ctx, is_enemy_or_all, is_friend, memory, persona=persona)
+                if extra_note:
+                    prompt = f"{prompt}\n{extra_note}"
                 try:
-                    raw_reply = await asyncio.wait_for(
-                        self.bot.brain._complete(system, user, max_tokens=50, use_history=False), timeout=7.0)
-                except asyncio.TimeoutError:
-                    raw_reply = ""  # aşağıda hazır cevaba düşer
-            elif is_enemy_or_all:
-                if lang == "en":
-                    prompt = (f"Player '{sender}' wrote in CS2 all chat: '{msg}'. Reply in all chat in 3-10 words, witty and "
-                              "on-topic. Do not invent positions, money or actions.")
-                elif lang == "ru":
-                    prompt = (f"Игрок '{sender}' написал в общий чат CS2: '{msg}'. Ответь в общий чат, 3-10 слов, остроумно и по теме. "
-                              "Не выдумывай позиции, деньги и действия.")
-                else:
-                    prompt = (f"Oyuncu '{sender}' CS2 genel sohbetine şunu yazdı: '{msg}'. Genel sohbete 3-10 kelimelik esprili ve "
-                              "konuya uygun bir cevap yaz. Konum, para ya da yapmadığın bir eylem uydurma.")
-                prompt = f"{prompt}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}\nDurum: {cs2_context.chat_facts(ctx, sender, lang)}"
-                if memory:
-                    prompt = f"{prompt}\n{memory}"
-                prompt = f"{prompt}\n{cs2_context.REPLY_HINT.get(lang, cs2_context.REPLY_HINT['tr'])}"
-                try:
-                    raw_reply = await asyncio.wait_for(
+                    return await asyncio.wait_for(
                         self.bot.brain.generate_response(
                             prompt,
-                            persona=tone_mod.persona_for("banter", config),
-                            remember_as=f"{sender} (all): {msg}",
+                            persona=persona,
+                            remember_as=f"{sender}{' (all)' if is_enemy_or_all else ''}: {msg}",
+                            use_history=False,
+                            allow_fallback=False,
                         ),
                         timeout=7.0,
                     )
                 except asyncio.TimeoutError:
-                    raw_reply = ""
-            else:
-                if lang == "en":
-                    prompt = (f"Teammate '{sender}' wrote in team chat: '{msg}'. Reply like a real teammate in 3-8 words. "
-                              "Do not invent positions, money or actions you didn't do.")
-                elif lang == "ru":
-                    prompt = (f"Тиммейт '{sender}' написал в командный чат: '{msg}'. Ответь как тиммейт, 3-8 слов. "
-                              "Не выдумывай позиции, деньги и действия.")
-                else:
-                    prompt = (f"Takım arkadaşın '{sender}' takım sohbetine şunu yazdı: '{msg}'. Gerçek bir takım arkadaşı gibi "
-                              "3-8 kelimeyle cevap ver. Konum, para ya da yapmadığın bir eylem uydurma.")
-                prompt = f"{prompt}\n{cs2_context.CHAT_STYLE.get(lang, cs2_context.CHAT_STYLE['tr'])}"
-                if memory:
-                    prompt = f"{prompt}\n{memory}"
-                try:
-                    raw_reply = await asyncio.wait_for(
-                        self.bot.brain.generate_response(
-                            prompt,
-                            persona=tone_mod.persona_for("chat", config),
-                            remember_as=f"{sender}: {msg}",
-                        ),
-                        timeout=7.0,
-                    )
-                except asyncio.TimeoutError:
-                    raw_reply = ""
+                    return ""
+
+            raw_reply = await _ask_ai(self.FRESH_HINTS[decision["intent"]].get(lang, "") if ready_reply and stage not in ("nemesis", "tense") else "")
             reply = cs2_context.humanize_chat(strip_name_prefix(raw_reply or ""), lang)
-            if reply and (cs2_context.echoes(reply, msg) or cs2_context.repeats_recent(reply)):
-                print(f"[Sohbet] tekrar eden cevap atıldı: {reply!r}")
-                reply = ""  # karşının lafını geri yapıştırma
-            if not reply and (flame or is_enemy_or_all):
+            bad = bool(reply) and (
+                cs2_context.echoes(reply, msg)
+                or cs2_context.repeats_recent(reply)
+                or cs2_context.contains_slur(reply)
+            )
+            if bad:
+                retry_note = {
+                    "tr": "Önceki cevabın tekrar veya uygunsuzdu; tamamen farklı, kısa ve doğal bir cevap yaz.",
+                    "en": "Your last attempt echoed/repeated or had slurs; write a completely different short natural reply.",
+                    "ru": "Прошлый вариант повторялся или был грубым; напиши совсем другой короткий ответ.",
+                }.get(lang, "Write a completely different short natural reply.")
+                raw2 = await _ask_ai(retry_note)
+                reply2 = cs2_context.humanize_chat(strip_name_prefix(raw2 or ""), lang)
+                if reply2 and not (cs2_context.echoes(reply2, msg) or cs2_context.repeats_recent(reply2) or cs2_context.contains_slur(reply2)):
+                    reply = reply2
+                else:
+                    print(f"[Sohbet] tekrar/uygunsuz cevap atıldı: {reply!r}")
+                    reply = ""
+            if not reply and flame:
                 reply = cs2_context.humanize_chat(cs2_context.offline_comeback(lang, sender, ctx), lang)
+            if not reply and ready_reply:
+                reply = tone_mod.stylize(ready_reply, "chat", lang, tone_mod.tone_for("chat", config))
             self.rivals.add_line(sender, sender, msg)
             if reply:
                 self.rivals.add_line(sender, "me", reply)
 
         reply = cs2_context.humanize_chat(strip_name_prefix(reply), lang)
-        if greet:
+        if greet and not used_deflect and not flame and decision["intent"] not in ("quiet_request", "noise", "tactical_info"):
             greet = cs2_context.humanize_chat(greet, lang)
-            reply = f"{greet} {reply}".strip() if reply and greet.lower() not in reply.lower() else (reply or greet)
+            if reply and greet.lower() not in reply.lower():
+                reply = f"{greet}, {reply}"
+            else:
+                reply = reply or greet
         await self._send_chat_reply(sender, reply, is_enemy_or_all)
 
     async def _send_chat_reply(self, sender: str, reply: str, is_enemy_or_all: bool) -> None:
@@ -1396,36 +1515,65 @@ class AutoGameTracker:
             pass
         return await self._voice_reply(text, lang, channel="team")
 
-    async def _voice_reply(self, text: str, lang: str, channel: str = "team") -> str:
+    def _wants_fresh(self, decision: Dict[str, Any], cfg: Dict[str, Any]) -> bool:
+        return (bool(cfg.get("fresh_replies", True)) and decision["intent"] in self.FRESH_INTENTS
+                and self.bot.brain.active_provider() != "offline")
+
+    async def _voice_reply(self, text: str, lang: str, channel: str = "team", reply_mode: Optional[str] = None) -> str:
         """Duyulan konuşmaya türüne göre cevap: sus/taktik -> sessiz, övgü/teselli/istek -> hazır,
         soru/hitap -> AI. Hiçbir cevap konum/para uydurmaz."""
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Oyuncu").strip()
+        cfg = load_config()
         decision = decide_reply(
             text, channel=channel, lang=lang,
             my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
             known={"enemy_loc": self.get_enemy_callout(lang=lang)},
+            reply_mode=reply_mode or cfg.get("reply_mode", "most"),
         )
         print(f"[Ses] '{text}' -> tür={decision['intent']} cevap={decision['mode']}")
         if decision["intent"] == "quiet_request":
             self._quiet_until = time.time() + 120.0  # "sus" dendi: 2 dk gereksiz yorum yok
+        their = self._foreign_lang(text, lang)
+        if their and self._foreign_wants_reply(
+                text, lang, self.VOICE_LABEL["discord" if channel == "discord" else "game"], decision):
+            return await self._foreign_reply(text, their, lang, self.VOICE_LABEL["discord" if channel == "discord" else "game"], decision,
+                                             persona=tone_mod.persona_for("chat", cfg), voice=True)
         if decision["mode"] == "none":
             return ""
-        cfg = load_config()
+        ready_reply = ""
         if decision["mode"] == "template":
-            return tone_mod.stylize(decision["reply"], "chat", lang, tone_mod.tone_for("chat", cfg), rate=1.0)
+            ready_reply = tone_mod.stylize(decision["reply"], "chat", lang, tone_mod.tone_for("chat", cfg))
+            if not self._wants_fresh(decision, cfg):
+                return ready_reply
+        label = self.VOICE_LABEL["discord" if channel == "discord" else "game"]
+        mood = people.attitude_prompt(label, lang)
         flow = people.context("", lang)  # bu maçın konuşma akışı (yazılı + sesli)
-        prompt = f"{text}\n({flow})" if flow else text
+        persona = tone_mod.persona_for("chat", cfg)
+        if persona == "grok" and (cfg.get("tone_chat") or "auto").lower() == "auto":
+            persona = "argo"  # takım sesine durduk yere toxic/küfür tonu kullanma
+        if lang == "en":
+            prompt = f"Teammate said in voice comms: '{text}'." + (f"\n({flow})" if flow else "") + "\nReply naturally in 4-8 words."
+        elif lang == "ru":
+            prompt = f"Тиммейт сказал в войсе: '{text}'." + (f"\n({flow})" if flow else "") + "\nОтветь естественно, 4-8 слов."
+        else:
+            prompt = f"Takım arkadaşın seslide şunu dedi: '{text}'." + (f"\n({flow})" if flow else "") + "\nDoğal ve kısa cevap ver (4-8 kelime)."
+        if mood:
+            prompt += f"\n{mood}"
+        if ready_reply:
+            prompt += "\n" + self.FRESH_HINTS[decision["intent"]].get(lang, "")
         try:
             return await asyncio.wait_for(
                 self.bot.brain.generate_response(
                     prompt,
-                    persona=tone_mod.persona_for("chat", cfg),
+                    persona=persona,
                     remember_as=text,
+                    use_history=False,
+                    allow_fallback=not ready_reply,
                 ),
-                timeout=7.0,
-            ) or ""
+                timeout=4.0 if ready_reply else 7.0,
+            ) or ready_reply
         except asyncio.TimeoutError:
-            return ""
+            return ready_reply
 
     # =========================================================================
     # 3. CS2 GSI CANLI OYUN & TAKIM DURUMU (SPECTATOR DÜZELTMELİ)
@@ -1439,6 +1587,8 @@ class AutoGameTracker:
         except Exception:
             return
 
+        from ai_brain import note_game_live
+        note_game_live()
         provider = data.get("provider", {})
         my_steamid = str(provider.get("steamid", "")).strip()
         allplayers = data.get("allplayers", {})
@@ -1748,6 +1898,7 @@ class AutoGameTracker:
             if killer_info:
                 self._last_killer = killer_info["name"]
                 self.rivals.note_death(killer_info["name"])
+                people.note_event(killer_info["name"], "killed_me")
 
         # İlk paket sadece taban durum — maça ortada girince sahte kill tetikleme
         if not self._gsi_ready:
@@ -2064,7 +2215,7 @@ class AutoGameTracker:
         if round_phase == "freezetime" and self._form_round_done != round_num and self._match_rounds:
             from praise import form_kind
             self._form_round_done = round_num
-            adr = round(self._match_dmg / max(1, self._match_rounds))
+            adr = round(self._match_dmg / max(1, self._match_rounds)) if self._match_dmg > 0 else 0
             fk = form_kind(self._match_rounds, current_kills, current_deaths, adr, self._kill_streak_rounds, self._form_summary_round)
             if fk:
                 if fk == "form_summary":
@@ -2374,7 +2525,11 @@ class AutoGameTracker:
     async def _send_taunt(self, victim: str, lang: str, ctx: Dict[str, Any], spice: str) -> None:
         reply = ""
         try:
-            system, user = cs2_context.build_taunt_prompt(lang, victim, ctx, spice)
+            system, user = cs2_context.build_taunt_prompt(
+                lang, victim, ctx, attitude.spice_for(people.stage(victim) if victim else "neutral", spice))
+            mood = people.attitude_prompt(victim, lang) if victim else ""
+            if mood:
+                system += "\n" + mood
             reply = await self.bot.brain._complete(system, user, max_tokens=40, use_history=False)
         except Exception as e:
             print(f"[!] Taunt AI hatası: {e}")
@@ -2384,8 +2539,9 @@ class AutoGameTracker:
                 import random
                 pool = cs2_gameplay.SPECIAL_TAUNT[lang][special[0]]
                 reply = random.choice(pool).format(name=victim or {"tr": "kanka", "en": "buddy"}.get(lang, "bro"))
-        reply = cs2_context.humanize_chat(strip_name_prefix(reply or ""), lang) or \
-            cs2_context.humanize_chat(cs2_context.offline_taunt(lang, victim, ctx), lang)
+        reply = cs2_context.humanize_chat(strip_name_prefix(reply or ""), lang)
+        if not reply or cs2_context.contains_slur(reply):
+            reply = cs2_context.humanize_chat(cs2_context.offline_taunt(lang, victim, ctx), lang)
         if victim:
             self.rivals.add_line(victim, "me", reply)
         self.bot.type_in_game_chat(reply, team_only=False)
@@ -2417,14 +2573,22 @@ class AutoGameTracker:
                         "ru": "(он только что убил меня, ответь)"}.get(lang, "")
                 system, user = cs2_context.build_banter_prompt(lang, target, hint, ctx, self.rivals.lines(target), True, spice)
                 reply = await self.bot.brain._complete(system, user, max_tokens=50, use_history=False)
-            reply = (reply or "").strip().strip('"') or cs2_context.offline_comeback(lang, target or {"tr": "kanka", "en": "buddy"}.get(lang, "bro"), ctx)
+            reply = cs2_context.humanize_chat(strip_name_prefix(reply or ""), lang)
+            if not reply or cs2_context.contains_slur(reply):
+                reply = cs2_context.humanize_chat(
+                    cs2_context.offline_comeback(lang, target or {"tr": "kanka", "en": "buddy"}.get(lang, "bro"), ctx), lang
+                )
             if target:
                 self.rivals.add_line(target, "me", reply)
         elif kind == "score":
             ctx = self._ctx_for("", lang)
             system, user = cs2_context.build_taunt_prompt(lang, "", ctx, spice)
             reply = await self.bot.brain._complete(system, user, max_tokens=40, use_history=False)
-            reply = (reply or "").strip().strip('"') or cs2_context.offline_comeback(lang, {"tr": "beyler", "en": "boys"}.get(lang, "ребята"), ctx)
+            reply = cs2_context.humanize_chat(strip_name_prefix(reply or ""), lang)
+            if not reply or cs2_context.contains_slur(reply):
+                reply = cs2_context.humanize_chat(
+                    cs2_context.offline_comeback(lang, {"tr": "beyler", "en": "boys"}.get(lang, "ребята"), ctx), lang
+                )
         else:
             return ""
         reply = strip_name_prefix(reply)
