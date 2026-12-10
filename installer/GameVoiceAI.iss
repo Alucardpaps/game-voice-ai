@@ -1,10 +1,10 @@
 ; GameVoice AI — Windows yükleyicisi (Inno Setup 6)
-; Derleme:  ISCC.exe /DAppVersion=1.3.0 installer\GameVoiceAI.iss
+; Derleme:  ISCC.exe /DAppVersion=1.4.0 installer\GameVoiceAI.iss
 ; Girdi:     dist\GameVoiceAI\  (pyinstaller --noconfirm GameVoiceAI.spec)
 ; Çıktı:     installer\Output\GameVoiceAI-Setup-<sürüm>.exe
 
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.4.0"
 #endif
 #define AppName "GameVoice AI"
 #define AppExe "GameVoiceAI.exe"

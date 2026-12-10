@@ -2,4 +2,4 @@
 
 Yeni sürümde yalnızca burayı (ve pyproject.toml'daki version'ı) değiştirin.
 """
-__version__ = "1.3.0"
+__version__ = "1.4.0"
