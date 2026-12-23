@@ -10,77 +10,101 @@ from typing import Any, Dict, Optional, Tuple
 
 WAKE = ("bot", "asistan", "assistant", "бот")
 
-# (kalıplar, eylem, değer) — ilk eşleşen kazanır
-_RULES = [
-    (("ses kapat", "sesi kapat", "ses kapa", "sesi kapa", "sesli kapat", "voice off", "mute voice", "выключи звук"), "voice", False),
-    (("ses aç", "sesi aç", "sesli aç", "voice on", "unmute voice", "включи звук"), "voice", True),
-    (("ekonomi kapat", "ekonomiyi kapat", "para kapat", "parayı kapat", "economy off", "money off"), "money", False),
-    (("ekonomi aç", "ekonomiyi aç", "para aç", "parayı aç", "economy on", "money on"), "money", True),
-    (("dalaşma kapat", "dalaşmayı kapat", "banter off", "taunt off"), "banter", False),
-    (("dalaşma aç", "dalaşmayı aç", "banter on", "taunt on"), "banter", True),
-    (("sus", "sessiz", "konuşma", "kapa çeneni", "shut up", "be quiet", "mute", "тихо", "молчи"), "quiet", True),
-    (("konuş", "sesini aç", "speak", "talk", "unmute", "говори"), "quiet", False),
-    (("info kapat", "infoyu kapat", "info kapa", "info off", "radar kapat", "callouts off"), "info", False),
-    (("info aç", "infoyu aç", "info on", "radar aç", "callouts on"), "info", True),
-    (("yazı kapat", "yazma", "text off"), "text", False),
-    (("yazı aç", "yaz", "text on"), "text", True),
-    (("geçmiş", "maç geçmişi", "history", "история"), "history", None),
-    (("temizle", "sohbeti temizle", "clear", "очисти"), "clear", None),
-    (("özet", "summary", "итоги"), "summary", None),
-    (("kalibrasyon başlat", "kalibrasyon aç", "calibration start", "start calibration"), "calibration", True),
-    (("kalibrasyon durdur", "kalibrasyon kapat", "calibration stop", "stop calibration"), "calibration", False),
-    (("türkçe", "turkish", "dil tr"), "lang", "tr"),
-    (("ingilizce", "english", "dil en"), "lang", "en"),
-    (("rusça", "russian", "русский"), "lang", "ru"),
-    (("sert", "küfürlü", "harsh", "toxic"), "style", "grok"),
-    (("argo", "komik", "slang", "funny"), "style", "argo"),
-    (("esprili", "troll", "witty"), "style", "troll"),
-    (("ciddi", "igl", "serious"), "style", "tryhard"),
-    (("koç", "coach"), "style", "coach"),
-    (("robot", "cyborg"), "style", "cyborg"),
-]
+# Konuşmada araya giren, komutu değiştirmeyen sözler
+_FILLER = {"lutfen", "hadi", "artik", "simdi", "kanka", "abi", "ya", "bi", "bir", "biraz", "bana", "please", "now", "пожалуйста"}
+_ASK = r"(?:\w*(?: misin| misiniz)?)"
+_OFF = rf"(?:kapa{_ASK}|durdur{_ASK}|off)"
+_ON = rf"(?:ac(?:sana|in|ar misin|abilir misin)?|baslat{_ASK}|on)"
+
+# (kalıp, eylem, değer): "bot" sonrasındaki sözün TAMAMI uymalı. "bot sert vurdu" ya da "bot temizle şurayı" komut değildir.
+_RULES = [(re.compile(p), a, v) for p, a, v in [
+    (r"sesini ac\w*|konus(?:sana|abilirsin|ur musun)?|speak|talk|unmute|говори", "quiet", False),
+    (rf"sus(?:sana|un|ar misin|abilir misin)?|sessiz(?: ol\w*| kal\w*)?|konusma(?:sana|yin|yi kes)?|kapa ceneni|cenen\w* kapa\w*"
+     r"|shut up|be quiet|quiet|mute|тихо|молчи|замолчи", "quiet", True),
+    (rf"ses(?:i|ini|li|li konusmayi?)? {_OFF}|voice off|mute voice|выключи звук", "voice", False),
+    (rf"ses(?:i|li|li konusmayi?)? {_ON}|voice on|unmute voice|включи звук", "voice", True),
+    (rf"(?:ekonomi\w*|para(?:yi)?|economy|money)(?: info\w*)? {_OFF}", "money", False),
+    (rf"(?:ekonomi\w*|para(?:yi)?|economy|money)(?: info\w*)? {_ON}", "money", True),
+    (rf"(?:dalasma\w*|banter|taunt) {_OFF}", "banter", False),
+    (rf"(?:dalasma\w*|banter|taunt) {_ON}", "banter", True),
+    (rf"(?:info\w*|radar\w*|callouts?) {_OFF}", "info", False),
+    (rf"(?:info\w*|radar\w*|callouts?) {_ON}", "info", True),
+    (rf"yazma(?:sana|yi kes)?|(?:yazi(?:yi)?|yazma(?:yi)?|text) {_OFF}", "text", False),
+    (rf"yaz(?:sana|abilirsin)?|(?:yazi(?:yi)?|yazma(?:yi)?|text) {_ON}", "text", True),
+    (r"(?:mac )?gecmis\w*(?: goster\w*| ac\w*)?|(?:show )?history|история", "history", None),
+    (r"(?:sohbet\w* )?temizle(?:sene|r misin)?|clear(?: chat)?|очисти(?: чат)?", "clear", None),
+    (r"(?:mac )?ozet\w*(?: goster\w*| ver\w*| cikar\w*| gec\w*)?|summary|итоги", "summary", None),
+    (rf"kalibrasyon\w* {_ON}|calibration start|start calibration", "calibration", True),
+    (rf"kalibrasyon\w* {_OFF}|calibration stop|stop calibration", "calibration", False),
+]]
+
+_LANGS = {"turkce": "tr", "turkish": "tr", "tr": "tr", "ingilizce": "en", "english": "en", "en": "en",
+          "rusca": "ru", "russian": "ru", "русский": "ru", "русски": "ru", "ru": "ru"}
+_LANG_NOISE = {"dil", "dili", "dilini", "language", "speak", "talk", "in", "to", "switch", "set", "говори", "по", "на", "язык"}
+_STYLES = {"sert": "grok", "kufurlu": "grok", "harsh": "grok", "toxic": "grok", "argo": "argo", "komik": "argo", "slang": "argo",
+           "funny": "argo", "esprili": "troll", "troll": "troll", "witty": "troll", "ciddi": "tryhard", "igl": "tryhard",
+           "serious": "tryhard", "koc": "coach", "coach": "coach", "robot": "cyborg", "cyborg": "cyborg"}
+_STYLE_WORDS = {"tarz", "tarzi", "tarzin", "tarzini", "stil", "stili", "karakter", "karakteri", "style", "persona"}
+_MODE_WORDS = {"mod", "modu", "moda", "moduna", "profil", "profili", "mode", "preset"}
+_DO = {"yap", "yapsana", "ol", "olsana", "olsun", "olsunlar", "sec", "gec", "gecsene", "gibi", "konus", "konussana", "be"}
+_PLAIN_ALIASES = {"female", "male_alpha", "nonbinary", "non_binary"}   # "bot abi", "bot kız" hitap da olabilir: tarz sözü şart
 
 
 def _norm(t: str) -> str:
     """Küçük harf, noktalama yok, tek boşluk."""
-    return " ".join(re.sub(r"[^\w\s]", " ", (t or "").lower()).split())
+    t = (t or "").replace("İ", "i").replace("I", "ı" if re.search(r"[çğıöşüÇĞİÖŞÜ]", t or "") else "i").lower()
+    return " ".join(re.sub(r"[^\w\s]", " ", t).split())
+
+
+def _fold(t: str) -> str:
+    """Türkçe harf kullanmadan yazılan ("bot yazi kapat") ya da büyük harfli komut da tanınır."""
+    return _norm(t).translate(str.maketrans("çğıöşüâî", "cgiosuai"))
+
+
+def _persona(name: str, explicit: bool) -> str:
+    from personas import EXTENDED_PERSONAS
+    for pid, spec in EXTENDED_PERSONAS.items():
+        if pid in _PLAIN_ALIASES and not explicit:
+            continue
+        if name in {_fold(pid.replace("_", " ")), _fold(pid), *(_fold(a) for a in spec.get("aliases", []))}:
+            return pid
+    return ""
 
 
 def parse(text: str) -> Optional[Tuple[str, Any]]:
     """("quiet", True) gibi bir komut ya da None (komut değil → normal konuşma)."""
-    t = _norm(text)
-    words = t.split()
-    if not words or words[0] not in WAKE:
+    words = _norm(text).split()
+    if len(words) < 2 or words[0] not in WAKE:
         return None
     # "bot meme <isim>" / "bot mem <isim>" / "bot ses efekti <isim>"
-    if len(words) >= 2 and words[1] in ("meme", "mem", "efekt"):
+    if words[1] in ("meme", "mem", "efekt"):
         return "meme", " ".join(words[2:]).strip()
-    if len(words) >= 3 and words[1:3] == ["ses", "efekti"]:
+    if words[1:3] == ["ses", "efekti"]:
         return "meme", " ".join(words[3:]).strip()
-    rest = " " + " ".join(words[1:]) + " "
-    # "bot mod rekabetçi" / "bot profil sessiz" / "bot rekabetçi mod"
-    for i, w in enumerate(words[1:], start=1):
-        if w in ("mod", "modu", "profil", "profili", "mode", "preset"):
-            from presets import resolve
-            for cand_idx in (i + 1, i - 1):
-                if 1 <= cand_idx < len(words):
-                    pid = resolve(words[cand_idx])
-                    if pid:
-                        return "preset", pid
-    # Genişletilmiş karakter / cinsiyet kimliği / hamamböceği temaları
-    try:
-        from personas import resolve_alias
-        clean_words = [w for w in words[1:] if w not in ("tarz", "tarzı", "tarzi", "stili", "modu", "karakteri", "yap", "ol", "olsun", "olsunlar", "seç")]
-        cand = " ".join(clean_words)
-        pid = resolve_alias(cand)
-        if pid:
-            return "style", pid
-    except Exception:
-        pass
-    for phrases, action, value in _RULES:
-        if any(f" {p} " in rest for p in phrases):
+
+    said = _fold(" ".join(words[1:])).split()
+    said = [w for w in said if w not in _FILLER] or said
+    rest = " ".join(said)
+    for pattern, action, value in _RULES:
+        if pattern.fullmatch(rest):
             return action, value
-    return None
+
+    core = [w for w in said if w not in _DO]
+    lang = [w for w in core if w not in _LANG_NOISE]
+    if len(lang) == 1 and lang[0] in _LANGS:
+        return "lang", _LANGS[lang[0]]
+    # "bot mod rekabetçi" / "bot profil sessiz" / "bot rekabetçi mod"
+    if any(w in _MODE_WORDS for w in core):
+        from presets import resolve
+        pid = resolve(" ".join(w for w in core if w not in _MODE_WORDS))
+        if pid:
+            return "preset", pid
+    explicit = any(w in _STYLE_WORDS or w in _MODE_WORDS for w in core) or len(core) < len(said)
+    name = " ".join(w for w in core if w not in _STYLE_WORDS and w not in _MODE_WORDS)
+    if name in _STYLES:
+        return "style", _STYLES[name]
+    pid = _persona(name, explicit) if name else ""
+    return ("style", pid) if pid else None
 
 
 CONFIRM = {

@@ -1143,7 +1143,7 @@ class AudioEngine:
                         json={
                             "text": text,
                             "voice_id": voice,
-                            "language": "tr" if lang == "tr" else "en",
+                            "language": lang if lang in ("tr", "ru") else "en",
                             "speed": speed,
                             "output_format": {"codec": "wav", "sample_rate": 24000},
                         },

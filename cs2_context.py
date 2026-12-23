@@ -13,8 +13,11 @@ import math
 import random
 import re
 import time
+import unicodedata
 from collections import deque
 from typing import Any, Deque, Dict, Iterable, List, Optional, Tuple
+
+import player_names
 
 # ---------------------------------------------------------------------------
 # Kelime eşleştirme
@@ -470,7 +473,7 @@ class RivalMemory:
 
     @staticmethod
     def _k(name: str) -> str:
-        return (name or "").strip().lower()
+        return player_names.key(name)
 
     def add_line(self, name: str, who: str, text: str) -> None:
         self._lines.setdefault(self._k(name), deque(maxlen=6)).append((who, text))
@@ -496,6 +499,14 @@ class RivalMemory:
             return False
         q.append(now)
         return True
+
+    def forget(self, name: str = "") -> None:
+        """Kişiyle (boşsa herkesle) geçen konuşmayı siler."""
+        for d in (self._lines, self.killed_me, self.i_killed):
+            if name:
+                d.pop(self._k(name), None)
+            else:
+                d.clear()
 
     def reset(self) -> None:
         self.__init__()
@@ -535,9 +546,10 @@ _AI_ACCUSE = re.compile(r"(?<!\w)(bot+|ai|a\.i|yapay ?zeka|robot|бот)(?!\w)",
 _BOT_ACCUSE = re.compile(r"(?<!\w)(bot+|ai|a\.i|yapay ?zeka|robot|hile\w*|cheat\w*|wh|wall\w*|aimbot|бот|чит\w*)(?!\w)", re.I)
 
 _SLUR_RE = re.compile(
-    r"(?<!\w)(?:retard\w*|fag(?:got)?s?|nigg(?:er|a)s?|trann(?:y|ies)|spastic|mongoloid|"
-    r"kys|kill yourself|özürlü|spastik|ibne\w*|anan[ıi]|bac[ıi]n[ıi]|"
-    r"пидор\w*|педик\w*|даун\w*|негр\w*|чурк[аи]|хач\w*|мать твою|мамку)(?!\w)",
+    r"(?<!\w)(?:go kill ur ?self|kill ur ?self|(?:your|ur|yo) (?:mom|mother|mum|mama|sister)\w*|retard\w*|fag(?:got)?s?|nigg(?:er|a)s?|trann(?:y|ies)|spastic|mongoloid|"
+    r"kys|kill yourself|[öo]z[üu]rl[üu]\w*|spastik\w*|ibne\w*|orospu\w*|"
+    r"anan(?:[ıi]|a|[ıi]n|[ıi]z[ıi]?)?|annen(?:i|e|in|iz\w*)?|bac[ıi]n(?:[ıi]|a|[ıi]n)?|"
+    r"пидор\w*|педик\w*|даун\w*|негр\w*|чурк[аи]|хач\w*|мать твою|твою мать|мам(?:ку|аш\w*)|маму твою)(?!\w)",
     re.I | re.UNICODE,
 )
 
@@ -555,9 +567,23 @@ _AI_DEFLECT = {
 }
 
 
+_LOOKALIKE = str.maketrans("аеорсухіїјѕһԁ", "aeopcyxiijshd")   # Latin kelimeye gizlenen Kiril harfler
+_LEET = str.maketrans("0134578@$!", "oieastbasi")
+
+
+def _slur_variants(text: str) -> List[str]:
+    """Süzgeci atlatma yazımları: görünmez karakter, "a n a n ı", "n1gger", benzer Kiril harf."""
+    t = unicodedata.normalize("NFKC", text).replace("İ", "i")
+    t = re.sub(r"[\u200b-\u200f\u2060\ufeff\u00ad]", "", t).lower()
+    t = re.sub(r"(?<!\w)\w(?:[ .\-_*]\w){2,}(?!\w)", lambda m: re.sub(r"[ .\-_*]", "", m.group()), t)
+    mixed = re.sub(r"\w+", lambda m: m.group().translate(_LOOKALIKE) if re.search(r"[a-z]", m.group()) else m.group(), t)
+    leet = re.sub(r"[\w@$!]+", lambda m: m.group().translate(_LEET) if re.search(r"[a-z]", m.group()) else m.group(), mixed)
+    return [t, mixed, leet]
+
+
 def contains_slur(text: str) -> bool:
     """Ağır nefret söylemi, engellilik/ırk/cinsel yönelim/aile hakareti içeriyor mu."""
-    return bool(_SLUR_RE.search(text or ""))
+    return any(_SLUR_RE.search(v) for v in _slur_variants(text or ""))
 
 
 def short_player_name(name: str) -> str:

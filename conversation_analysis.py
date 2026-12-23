@@ -16,7 +16,15 @@ from typing import Any, Dict, Iterable, Optional
 
 
 def _norm(text: str) -> str:
-    return re.sub(r"\s+", " ", (text or "").casefold().replace("ı", "i")).strip()
+    return re.sub(r"\s+", " ", (text or "").replace("İ", "i").casefold().replace("ı", "i")).strip()
+
+
+_FOLD = str.maketrans("çşğöüâîû", "csgouaiu")
+
+
+def _fold(text: str) -> str:
+    """Türkçe karaktersiz yazanlar da eşleşsin ("tesekkur", "cene")."""
+    return text.translate(_FOLD)
 
 
 def _squash(text: str) -> str:
@@ -96,9 +104,9 @@ def is_stt_hallucination(text: str) -> bool:
     return False
 
 
-QUIET = ("sus", "susun", "sessiz", "sessizlik", "konuşma", "konusma", "konuşmayın", "konusmayin",
+QUIET = ("sus", "susun", "sessizlik", "konuşmayın", "konusmayin",
          "shut up", "stfu", "stfy", "quiet", "silent", "silence", "hush", "shh", "shhh", "şş", "şşş",
-         "muted", "mute", "stop talking", "zip it", "kapat sesini", "kapa çeneni", "kapa ceneni",
+         "stop talking", "zip it", "kapat sesini", "kapa çeneni", "kapa ceneni",
          "kes sesini", "bot sus", "тихо", "молчи", "заткнись", "хватит")
 DROP = ("drop", "silah at", "silah ver", "bana al", "buy me", "need gun", "need a gun", "drop me", "дроп", "дай оружие", "скинь")
 HELP = ("gel", "gelsene", "buraya gel", "yardim", "yardım", "yardim et", "help", "help me", "come here", "need help",
@@ -107,6 +115,42 @@ INFO = ("nerede", "nerde", "nerdeler", "nereye", "info", "info ver", "ses var mi
 ENCOURAGE = ("nt", "nice try", "unlucky", "sağlik olsun", "saglik olsun", "canin sağolsun", "canin sagolsun", "не повезло")
 PRAISE = ("iyi oynadin", "iyi oynadın", "iyi oynuyorsun", "well played", "good shot", "helal", "adamsin", "güzel vuruş", "guzel vurus",
           "eline sağlik", "eline saglik", "kral", "krall", "nice", "nice shot", "ns", "wp", "good job", "gj", "красава", "молодец", "хорош")
+# Ek alan biçimler. Hepsi _fold edilmiş metinde aranır (ı->i, ş->s ...). Açık uçlu önek yok: "sustu", "silah atıyorlar" tutmasın.
+_QUIET_RE = re.compile(r"\b(?:sus(?:sana|sanize|ar misin(?:iz)?)|sessiz ol(?:un|sana|ur musun(?:uz)?)?|sesini(?:zi)? (?:kes|kapat)\w*|"
+                       r"cenen(?:i|izi) (?:kapat|kapa|tut)\w*|(?:konusma|yazma) artik|artik konusma)\b")
+# "sessiz yürü", "boş konuşma", "mikrofonun muted mı" sus isteği değil: bunlar yalnızca tek başına (dolgu sözle) sayılır
+_QUIET_ALONE = {"sessiz", "konusma", "mute", "muted"}
+_QUIET_FILLER = {"lutfen", "please", "pls", "plz", "bot", "kanka", "knk", "abi", "bro", "beyler", "biraz", "ya", "lan", "be", "artik", "tamam"}
+_REQ = r"(?:sana|sene|in|ir misin|ar misin|er misin|abilir misin|ebilir misin)?"
+_DROP_RE = re.compile(rf"\b(?:(?:silah|ak|m4|awp|deagle|galil|famas) (?:at|ver|birak){_REQ}|bana (?:silah|ak|m4|awp|deagle) al{_REQ}|drop(?:la(?:sana|r misin)?|lar misin))\b")
+_HELP_RE = re.compile(r"\b(?:yardima gel(?:in|sene|ir misin)?|(?:buraya|yanima) gel(?:in|sene|ir misin)?)\b")
+_NEG_REQ_RE = re.compile(r"\b(?:drop yok|gerek yok|gerekmez|lazim degil|istemiyorum|istemem|yardim etme(?:yin)?|gelme(?:yin)?|"
+                         r"(?:silah|drop|ak|awp|m4) (?:atma|verme|birakma)(?:yin)?|no drop|no need|don'?t need)\b")
+_INSULT_RE = re.compile(r"\b(?:(?:salak|aptal|mal|noob|nub|cop|ezik|gerizekali|rezil|beceriksiz|kotu|hileci|trash)(?:s[iu]n(?:[iu]z)?|lar|ler)|orospu\w*)\b")
+_PRAISE_RE = re.compile(r"\b(?:(?:super|kral|efsane|harika|mukemmel|muhtesem|adam)s[iu]n(?:[iu]z)?|efsane|cok iyi(?:sin|siniz|ydi|ydin)|"
+                        r"iyi oyna(?:din(?:iz)?|dik|diniz)|eller?ine saglik)\b")
+_THANKS_RE = re.compile(r"\b(?:tsk(?:ler)?|tesekkur(?:ler| ederim| ederiz)?|sag ol(?:un|asin)?|saol(?:un|asin)?|eyw|eyv)\b")
+_GG_RE = re.compile(r"(?:gg ?wp|wp ?gg|gg)(?: (?:all|guys|boys|team|beyler|kanka|herkese|arkadaslar|millet))?[ !.]*")
+_PLACE = (r"(?:rampa|tunel(?:ler)?|mid|orta|kapi|palas|palace|banana|muz|pencere|merdiven|uzun|kisa|long|short|site|apartman|konektor|"
+          r"connector|spawn|cukur|kopru|balkon|cati|garaj|koridor|heaven|hell|pit|jungle)")
+_CALLOUT_RE = re.compile(
+    rf"\b{_PLACE}(?:'?[dt][ae](?:n|ler|lar)?)\b|"
+    r"\b[ab] ?'?(?:da|de|dan|den)\b|\b(?:a'? ?ya|b'? ?ye) (?:gid|gir|don|bak|gel|cik|kay)\w*|"
+    rf"\b[1-5] (?:kisi|tane|adam) (?:[ab]|var|kaldi|geliyor|{_PLACE})\b|\b(?:[ab]|{_PLACE}) [1-5] (?:kisi|tane|adam)\b|"
+    r"\b\d{1,3} (?:vurdum|hasar|cani? (?:var|kaldi))\b|^(?:tam |hemen )?(?:arkan|onun|sagin|solun|ustun|altin)da(?:lar)?(?: \w+)?$")
+
+
+def _is_quiet(t: str, f: str) -> bool:
+    if _has(t, QUIET) or _QUIET_RE.search(f):
+        return True
+    words = [w for w in re.findall(r"\w+", f) if w not in _QUIET_FILLER]
+    return bool(words) and all(w in _QUIET_ALONE for w in words)
+
+
+def _is_callout(f: str) -> bool:
+    return bool(_CALLOUT_RE.search(f)) and "?" not in f and not re.search(r"\bm[iu](?:y[iu]z|s[iu]n)?$", f)
+
+
 THANKS = ("eyvallah", "eyw", "sağol", "sagol", "tesekkurler", "teşekkürler", "thanks", "thx", "ty", "спасибо")
 FLAME = ("noob", "noobs", "nub", "trash", "kolsuz", "çöp", "cop", "salak", "aptal", "gerizekali", "uninstall", "ez",
          "ez noobs", "idiot", "idiots", "stupid", "dumb", "loser", "losers", "clown", "garbage", "bad team", "report",
@@ -135,7 +179,7 @@ NOISE = {"?", "??", "???", "!", "xd", "xdd", "lol", "lmao", "rofl", "kekw", "k",
          "tamam", "tmm", "tmm knk", "peki", "olur", "что", "чё", "хм", "hm", "hmm", "ha", "haha", "jaja",
          ".", "..", "...", "e", "a", "o", "of", "off", "ah", "oh", "bruh", "-", "oy", "oy oy",
          "yes", "no", "noo", "nooo", "yeah", "yea", "nah", "nope", "pls", "plz", "aq", "mk", "amk",
-         "he yaa", "he ya", "eyw", "rip", "oof", "kanka", "knk", "bro", "aga", "reis"}
+         "he yaa", "he ya", "rip", "oof", "kanka", "knk", "bro", "aga", "reis"}
 
 _CALLOUT_NUM_RE = re.compile(
     r"\b(?:[1-5]|one|two|three|four|five|all|last|bir|iki|uc|üç|dort|dört|bes|beş)\s*"
@@ -149,31 +193,35 @@ def analyze_message(text: str) -> dict:
     """Niyet + tepki. Sırası önemli: sus isteği her şeyden önce gelir."""
     t = _norm(text)
     t_sq = _squash1(t)
+    f = _fold(t)
+    refused = bool(_NEG_REQ_RE.search(f))   # "drop istemiyorum" istek değil
     intent, reaction = "conversation", "neutral"
     if not t or t in NOISE or t_sq in NOISE or re.fullmatch(r"[\W\d_]+", t) or _LAUGHTER_RE.match(t.replace(" ", "")):
         if _DMG_CALL_RE.match(t):
             intent = "tactical_info"
         else:
             intent = "noise"
-    elif _has(t, QUIET):
+    elif _is_quiet(t, f):
         intent, reaction = "quiet_request", "negative"
     elif _DMG_CALL_RE.match(t):
         intent = "tactical_info"
-    elif _has(t, DROP):
+    elif not refused and (_has(t, DROP) or _DROP_RE.search(f)):
         intent = "drop_request"
     elif _has(t, INFO):
         intent = "info_request"
-    elif _has(t, HELP):
+    elif not refused and (_has(t, HELP) or _HELP_RE.search(f)):
         intent = "help_request"
+    elif _GG_RE.fullmatch(f):   # "gg wp" vedadır; "wp" yüzünden övgü sanılmasın
+        intent, reaction = "greeting", "positive"
     elif _has(t, ENCOURAGE):
         intent, reaction = "encouragement", "supportive"
-    elif _has(t, PRAISE):
+    elif _has(t, PRAISE) or _PRAISE_RE.search(f):
         intent, reaction = "praise", "positive"
-    elif _has(t, THANKS):
+    elif _has(t, THANKS) or _THANKS_RE.search(f):
         intent, reaction = "thanks", "positive"
-    elif _has(t, FLAME):
+    elif _has(t, FLAME) or _INSULT_RE.search(f):
         intent, reaction = "frustration", "negative"
-    elif _has(t, TACTICAL) or _CALLOUT_NUM_RE.search(t):
+    elif _has(t, TACTICAL) or _CALLOUT_NUM_RE.search(t) or _is_callout(f):
         intent = "tactical_info"
     elif _has(t, GREETING) and len(t.split()) <= 4:
         intent, reaction = "greeting", "positive"
@@ -181,7 +229,14 @@ def analyze_message(text: str) -> dict:
         intent = "noise"
     elif "?" in t or _has(t, QUESTION):
         intent = "question"
-    return {"intent": intent, "reaction": reaction,
+    # Oyuncu dilindeki durumlar kelime listelerine takılıyordu ("sesim geliyor mu" taktik, "where are you from" konum sanılıyordu)
+    from dialogue import always_answer, situation
+    sit = situation(text) if intent != "quiet_request" else ""
+    if sit == "insult":
+        intent, reaction = "frustration", "negative"
+    elif always_answer(sit) and intent in ("tactical_info", "info_request", "help_request", "noise", "question"):
+        intent = "conversation"
+    return {"intent": intent, "reaction": reaction, "situation": sit,
             "tactical": intent in ("drop_request", "info_request", "help_request", "tactical_info"),
             "should_reply": intent not in ("quiet_request", "tactical_info", "noise", "conversation")}
 
@@ -268,20 +323,28 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
                 "selective" yalnızca soru, istek, laf atma, selam, övgü ve hitaba.
     """
     known = known or {}
+    from dialogue import always_answer
     a = analyze_message(text)
     intent = a["intent"]
     t = _norm(text)
-    mentioned = any(n and len(n) >= 3 and _norm(n) in t for n in my_names)
+    # "Ali" adı "alırsan" içinde geçiyor diye hitap sayılmaz; uzun adlar ek alabilir ("alucarda")
+    mentioned = any(n and len(n) >= 3 and re.search(rf"(?<!\w){re.escape(_norm(n))}" + (r"\w{0,4}(?!\w)" if len(n) >= 5 else r"(?!\w)"), t)
+                    for n in my_names)
     out = {"intent": intent, "mode": "none", "reply": "", "reaction": a["reaction"]}
 
+    if intent == "frustration" and channel != "all" and a["situation"] == "bot_talk" and not _has(re.sub(r"\b(?:bot|бот)\w*", " ", t), FLAME):
+        intent = out["intent"] = "question"   # "sen bot musun?" merak: "sakin ol" diye cevaplanmasın
+        out["reaction"] = "neutral"
     if intent in ("quiet_request", "noise"):
+        return out
+    if intent == "conversation" and always_answer(a["situation"]) and (channel != "all" or banter_enabled):
+        out["mode"] = "ai"
         return out
     if channel == "all":
         if intent == "frustration" and banter_enabled:
             out["mode"] = "banter"
         elif intent == "greeting":
-            end = any(w in t for w in ("gg", "wp"))
-            out.update(mode="template", reply=template("greeting_end" if end else "greeting_start", lang))
+            out.update(mode="template", reply=template("greeting_end" if _has(t, ("gg", "wp", "ggwp")) else "greeting_start", lang))
         elif mentioned and banter_enabled:
             out["mode"] = "banter" if sender_is_enemy else "ai"
         elif reply_mode == "most" and banter_enabled and intent != "tactical_info":
@@ -290,6 +353,8 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
 
     # takım sohbeti / takım sesi / Discord
     if intent == "tactical_info":
+        if mentioned and ("?" in text or _has(t, QUESTION) or re.search(r"\bm[iuü](?:y[iuü]z|s[iuü]n)?$", t)):
+            out["mode"] = "ai"   # adımızla sorulan soru callout değil: "alucard eco mu yapalım?"
         return out  # gerçek callout: araya girme
     if intent == "info_request":
         loc = known.get("enemy_loc")
@@ -299,7 +364,7 @@ def decide_reply(text: str, *, channel: str, lang: str, my_names: Iterable[str] 
     elif intent == "frustration":
         out.update(mode="template", reply=template("team_frustration", lang))
     elif intent == "greeting":
-        out.update(mode="template", reply=template("greeting_start", lang))
+        out.update(mode="template", reply=template("greeting_end" if _has(t, ("gg", "wp", "ggwp")) else "greeting_start", lang))
     elif intent == "question" or mentioned:
         out["mode"] = "ai"
     elif reply_mode == "most" and intent == "conversation":

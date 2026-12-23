@@ -1,10 +1,11 @@
 import os
+import re
 import asyncio
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from typing import Any, List, Optional
 
 from config import load_config, save_config, mask_secret
@@ -26,6 +27,9 @@ async def lifespan(app: FastAPI):
     if not load_config().get("setup_done", False):
         import auto_setup
         auto_setup.run_in_background(bot_service)
+    import threading
+    from conversation_log import log
+    threading.Thread(target=log.preload, daemon=True).start()
     yield
     bot_service.shutdown()
 
@@ -35,10 +39,81 @@ from paths import resource_dir
 BASE_DIR = resource_dir()
 STATIC_DIR = BASE_DIR / "static"
 
-class ConfigModel(BaseModel):
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
+
+
+def _host_only(netloc: str) -> str:
+    return (netloc or "").rsplit(":", 1)[0].lower() if not (netloc or "").endswith("]") else netloc.lower()
+
+
+def request_allowed(headers: dict, path: str) -> bool:
+    """İstek panelin kendisinden (ya da oyundan) mı? Tarayıcıda açık başka bir site sohbeti okuyup tuş bastıramasın.
+
+    Host: başka alan adı 127.0.0.1'e yönlendirilmişse (DNS rebinding) reddedilir.
+    Origin / Sec-Fetch-Site: tarayıcının "bu istek başka siteden" bilgisi. CS2 (GSI) bunları göndermez.
+    """
+    host = headers.get("host", "")
+    if _host_only(host) not in LOCAL_HOSTS:
+        return False
+    origin = headers.get("origin")
+    if origin is not None and origin.lower() not in (f"http://{host}".lower(), f"https://{host}".lower()):
+        return False
+    page = path in ("/", "/hud", "/wheel") or path.startswith("/static")
+    return page or headers.get("sec-fetch-site", "none") in ("none", "same-origin")
+
+
+class LocalOnlyMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers", [])}
+            if not request_allowed(headers, scope.get("path", "")):
+                if scope["type"] == "websocket":
+                    await receive()
+                    await send({"type": "websocket.close", "code": 1008})
+                else:
+                    await JSONResponse({"detail": "Yalnızca uygulamanın kendi paneli kullanabilir."}, status_code=403)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(LocalOnlyMiddleware)
+
+
+def _clean_text(value):
+    """Yarım emoji (tek surrogate) dosyaya yazılamıyor ve 500 veriyordu."""
+    if isinstance(value, str):
+        return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    if isinstance(value, list):
+        return [_clean_text(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _clean_text(v) for k, v in value.items()}
+    return value
+
+
+class SafeModel(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def _no_broken_text(cls, data):
+        return _clean_text(data)
+
+
+class ConfigModel(SafeModel):
     model_config = ConfigDict(extra="ignore")
+
+    @field_validator("game_chat_key", "game_ptt_key")
+    @classmethod
+    def _single_key(cls, v):
+        """Tek tuş adı: "windows+r" gibi birleşimler ya da CS2 cfg'sine komut sızdıran metin kabul edilmez."""
+        if v and not re.fullmatch(r"\w{1,12}|v\+mouse4", v):
+            raise ValueError("geçersiz tuş")
+        return v
+
     gemini_api_key: Optional[str] = None
     xai_api_key: Optional[str] = None
+    clear_keys: Optional[List[str]] = None   # panelden silinecek API anahtarları
     ai_provider: Optional[str] = None
     local_ai_url: Optional[str] = None
     local_ai_model: Optional[str] = None
@@ -107,18 +182,18 @@ class ConfigModel(BaseModel):
     team_voice_discord: Optional[bool] = None
     footstep_device_name: Optional[str] = None
 
-class SpeakModel(BaseModel):
+class SpeakModel(SafeModel):
     text: str
 
-class ChatModel(BaseModel):
+class ChatModel(SafeModel):
     text: str
     mode: str = "ai"        # ai: AI cevaplar · say: aynen söyle
     to_game: bool = False   # cevabı oyun sohbetine de yaz
 
-class SoundboardModel(BaseModel):
+class SoundboardModel(SafeModel):
     key: str
 
-class TypeChatModel(BaseModel):
+class TypeChatModel(SafeModel):
     text: Optional[str] = None
     category: Optional[str] = None
 
@@ -144,8 +219,13 @@ async def update_config(model: ConfigModel):
     prev_cfg = load_config()
     updates = model.model_dump(exclude_unset=True)
     for secret in ("gemini_api_key", "xai_api_key"):
-        if updates.get(secret) == "":
-            updates.pop(secret)
+        if secret in updates:
+            updates[secret] = (updates[secret] or "").strip()
+            if not updates[secret]:
+                updates.pop(secret)   # boş bırakılan alan kayıtlı anahtarı silmez; silmek için clear_keys
+    for secret in updates.pop("clear_keys", None) or []:
+        if secret in ("gemini_api_key", "xai_api_key"):
+            updates[secret] = ""
 
     try:
         import sounddevice as sd
@@ -255,7 +335,7 @@ async def api_match_history():
     return {**match_history.stats(limit=40), "text": match_history.text(lang)}
 
 
-class MatchDeleteModel(BaseModel):
+class MatchDeleteModel(SafeModel):
     id: str
 
 
@@ -291,7 +371,7 @@ async def api_diagnostics():
     }
 
 
-class PersonModel(BaseModel):
+class PersonModel(SafeModel):
     name: str = ""
     friend: Optional[bool] = None   # True ekip arkadaşı, False değil, None otomatik
 
@@ -316,8 +396,26 @@ async def api_people_friend(body: PersonModel):
 @app.post("/api/people/forget")
 async def api_people_forget(body: PersonModel):
     """İsim verilirse o kişiyi, boşsa herkesi unutur."""
+    return {"ok": True, "removed": bot_service.forget_person(body.name.strip())}
+
+
+@app.get("/api/people/history")
+def api_people_history(name: str):
+    """Bir kişiyle bugüne kadarki bütün konuşma ve hakkında öğrenilenler."""
     from people_memory import people
-    return {"ok": True, "removed": people.forget(body.name.strip() or None)}
+    return people.history(name)
+
+
+@app.post("/api/conversations/open")
+def api_conversations_open():
+    """Bütün geçmişi okunabilir dosyaya yazar ve bilgisayarda açar."""
+    from conversation_log import log
+    path = log.write_readable()
+    try:
+        os.startfile(path)
+    except OSError as e:
+        return {"ok": False, "path": str(path), "error": str(e)}
+    return {"ok": True, "path": str(path)}
 
 
 @app.get("/api/presets")
@@ -326,7 +424,7 @@ async def api_presets():
     return {"presets": presets.options()}
 
 
-class PresetModel(BaseModel):
+class PresetModel(SafeModel):
     id: str
 
 
@@ -339,7 +437,7 @@ async def api_preset_apply(model: PresetModel):
     return {"status": "success", **res}
 
 
-class PhraseModel(BaseModel):
+class PhraseModel(SafeModel):
     text: str
 
 
@@ -386,12 +484,12 @@ async def api_personas():
     return {"personas": personas.grouped_options()}
 
 
-class MemePlayModel(BaseModel):
+class MemePlayModel(SafeModel):
     id: str = ""
     query: str = ""
 
 
-class MemeDownloadModel(BaseModel):
+class MemeDownloadModel(SafeModel):
     url: str
     title: str = ""
     category: str = "downloaded"
@@ -666,14 +764,14 @@ async def get_funny_texts_endpoint():
     from chat_typer import get_all_funny_texts
     return get_all_funny_texts()
 
-class AIMacroModel(BaseModel):
+class AIMacroModel(SafeModel):
     action: Optional[str] = None
     category: Optional[str] = None
 
     def get_action(self) -> str:
         return (self.action or self.category or "reply").strip()
 
-class CS2InfoModel(BaseModel):
+class CS2InfoModel(SafeModel):
     kind: str = "enemy"  # enemy, rotate, clear, status, eco, bomb
 
 @app.post("/api/cs2/info")
@@ -714,7 +812,7 @@ async def get_ai_macro_status():
         "language": cfg.get("ai_language", "tr")
     }
 
-class LanguageModel(BaseModel):
+class LanguageModel(SafeModel):
     language: str  # "tr" or "en"
 
 @app.post("/api/language/set")
@@ -827,11 +925,11 @@ async def wheel_page():
         return FileResponse(str(wheel_file))
     return JSONResponse({"message": "Action Wheel yok"})
 
-class WheelFireModel(BaseModel):
+class WheelFireModel(SafeModel):
     kind: str
 
 
-class WheelPageModel(BaseModel):
+class WheelPageModel(SafeModel):
     page: Optional[str] = None
 
 
@@ -877,7 +975,7 @@ async def api_wheel_hide():
     action_wheel_bridge.hide()
     return {"status": "success", "visible": False}
 
-@app.api_route("/api/trigger-info", methods=["GET", "POST"])
+@app.post("/api/trigger-info")
 async def api_trigger_info(kind: str = "enemy", source: str = "panel"):
     callout = await bot_service.tracker.trigger_tactical_info(kind=kind, source=source)
     return {"status": "success", "kind": kind, "callout": callout}
@@ -907,7 +1005,7 @@ async def api_games():
     return snapshot()
 
 
-class GameSelectModel(BaseModel):
+class GameSelectModel(SafeModel):
     id: str
 
 

@@ -177,6 +177,9 @@ def stylize(text: str, area: str, lang: str, tone: str, rate: Optional[float] = 
         return f"{extra} {text}"
     end = text[-1] if text[-1] in ".!?" else ""
     body = text[:-1] if end else text
+    last = re.findall(r"\w+", body.casefold())[-1:]
+    if last and last[0] in re.findall(r"\w+", extra.casefold()):
+        return text  # "Ne demek kanka, kanka!" olmasın
     if extra[-1] in ".!?":
         return f"{body}, {extra}"
     return f"{body}, {extra}{end or '.'}"

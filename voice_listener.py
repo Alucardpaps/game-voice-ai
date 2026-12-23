@@ -11,6 +11,7 @@ Ardışık konuşma kareleri bir parça (segment) oluşturur; parça bitince yaz
 """
 from __future__ import annotations
 
+import difflib
 import io
 import re
 from collections import deque
@@ -144,8 +145,33 @@ _RADIO = re.compile(
     r"i'?m planting the bomb|i'?m defusing the bomb|watch out|reloading)", re.I)
 
 
+# Kısa emirler: tanıma bunları biraz bozuk yazabiliyor ("Brenade out", "Tornado out"), o yüzden yaklaşık eşlenir
+_RADIO_LINES = (
+    "grenade out", "smoke out", "flash out", "decoy out", "molotov out", "deploying smoke", "deploy smoke", "deploy flashbang",
+    "deploying flashbang", "throw the decoy", "throwing fire", "throwing decoy", "throwing incendiary", "turn it on fire",
+    "let's roll", "let's go", "let's move", "let's move out", "lock and load", "move it", "move it up", "move up", "move out", "ready up",
+    "go go go", "clear", "clear out", "all clear", "sector clear", "in position", "i'm in position", "taking fire", "need backup",
+    "enemy down", "target down", "contact", "hold position", "follow me", "cover me", "regroup", "fall back", "stick together",
+    "i'm bringing the hostages out", "hostage secured", "i have the hostage", "bomb site clear", "planting", "defusing", "counter terrorists win",
+    "terrorists win", "laying down fire", "for a fire", "smoke", "flashbang", "fire in the hole",
+)
+_ADDRESS = re.compile(r"\b(?:son|boys|team|my brother|brothers|fellas|squad|everyone|now)\b", re.I)
+
+
+def _is_radio_clause(clause: str) -> bool:
+    c = " ".join(_ADDRESS.sub(" ", clause.lower()).split())
+    if not c:
+        return True
+    # tek kelimede yaklaşık eşleme yapılmaz ("smoke" ~ "spoke")
+    need = 1.0 if " " not in c else 0.82
+    return any(difflib.SequenceMatcher(None, c, r).ratio() >= need for r in _RADIO_LINES)
+
+
 def is_game_radio(text: str) -> bool:
     """Cümlenin yarısından fazlası bilinen telsiz kalıbıysa oyunun kendi sesidir."""
+    clauses = [c.strip() for c in re.split(r"[.,!?;]+", text or "") if c.strip()]
+    if clauses and all(_is_radio_clause(c) for c in clauses):
+        return True
     t = re.sub(r"[^\w' -]+", " ", (text or "")).strip()
     if not t:
         return False
@@ -155,11 +181,14 @@ def is_game_radio(text: str) -> bool:
 
 def looks_like_echo(text: str, recent_bot_lines: List[str]) -> bool:
     """Botun kendi söylediği cümle kulaklıktan geri duyulduysa cevaplama."""
-    t = set((text or "").lower().split())
+    def words(s: str) -> set:
+        return set(re.findall(r"\w+", (s or "").replace("İ", "i").lower()))   # noktalama eşleşmeyi bozmasın
+
+    t = words(text)
     if not t:
         return True
     for line in recent_bot_lines:
-        b = set((line or "").lower().split())
+        b = words(line)
         if b and len(t & b) / max(1, min(len(t), len(b))) >= 0.6:
             return True
     return False

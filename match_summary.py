@@ -92,6 +92,7 @@ class MatchReport:
             result = "win" if score_us > score_them else ("loss" if score_us < score_them else "draw")
         moments = [(_MOMENT_LABELS.get(m, {}).get(lang, m), c) for m, c in self.moments.most_common()]
         hs = sum(r.get("hs", 0) for r in self.rounds)
+        seen_k = sum(r["kills"] for r in self.rounds)
         # el akışı: K=kill sayısı, W/L/-=sonuç, taraf — ör. "T:2W" (kısa, diskte az yer)
         timeline = [f"{r.get('side') or '?'}:{r['kills']}{'W' if r['won'] else ('L' if r['won'] is False else '-')}"
                     for r in self.rounds]
@@ -103,7 +104,8 @@ class MatchReport:
             "voice_in": self.voice_in, "voice_replied": self.voice_replied,
             "minutes": round((time.time() - self.started) / 60),
             "map_id": self.map, "mode": self.mode, "side": self.side, "hs": hs,
-            "hs_pct": round(100 * hs / k) if k else None, "mvps": self.stats.get("mvps", 0),
+            # payda izlediğimiz ellerdeki kill: maça geç girince eski kill'ler oranı düşürmesin
+            "hs_pct": round(100 * hs / seen_k) if seen_k else None, "mvps": self.stats.get("mvps", 0),
             "score": self.stats.get("score", 0), "rounds_won": sum(1 for r in self.rounds if r["won"]),
             # maça sonradan girildiyse skordaki el sayısı izlenenden fazladır
             "rounds_total": max(n, (score_us or 0) + (score_them or 0)),
@@ -134,7 +136,7 @@ class MatchReport:
         lines.append(f"{T[5]}: {d['kills']}/{d['assists']}/{d['deaths']} (K/D {d['kd']})"
                      + (f" · {T[6]} {d['adr']}" if d["adr"] is not None else ""))
         if d["rounds"]:
-            lines.append(f"{T[7]}: {d['rounds']} · {T[8]}: {d['mvp_rounds']}")
+            lines.append(f"{T[7]}: {d['rounds']} · {T[8]}: {d['mvps']}")
         if d["best_round"] and d["best_round"]["kills"]:
             lines.append(f"{T[9]}: {d['best_round']['kills']} {T[10]}, {d['best_round']['dmg']} {T[11]}")
         if d["longest_streak"] >= 2:

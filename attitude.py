@@ -19,7 +19,10 @@ FORGET = 0.8   # yeni maçta kalan oran
 _APOLOGY = re.compile(r"(?<!\w)(özür|ozur|pardon|kusura bakma|affet|hakkını helal|sorry|sry|my bad|apolog\w*|"
                       r"извини\w*|прости\w*|сорри|сори|entschuldig\w*|perd[oó]n|désolé|desole|scusa|przepraszam)(?!\w)", re.I)
 _LAUGH = re.compile(r"(?<!\w)((?:[ah]{2,}|[ha]{4,}|x+d+|lo+l+|lma+o+|kekw?|jaja\w*|[ахз]{4,}|хд+)|güldüm|guldum|komik(?:sin)?|funny|ржу|смешно|ору)(?!\w)", re.I)
-_AT_YOU = re.compile(r"(?<!\w)(sen|seni|sana|senin|you|u|ur|your|ты|тебя|тебе|твой|твоя|du|dich|tu|te|eres|\w{2,}(?:sın|sin|sun|sün))(?!\w)", re.I)
+_AT_YOU = re.compile(r"""(?<!\w)(sen|seni|sana|senin|you|u|ur|your|ты|тебя|тебе|твой|твоя|du|dich|tu|te|eres|m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|"""
+                     # "-sin" tek başına yetmez: "kesin", "olsun", "gelsin" kişiye hitap değil
+                     r"""\w+(?:yorsun|[ae]rs[ıi]n|[ıiuü]rs[ıiuü]n)(?:uz|[ıi]z)?|"""
+                     r"""(?:salak|aptal|mal|noob|nub|çöp|cop|ezik|gerizekal[ıi]|rezil|beceriksiz|kötü|kotu|hileci|bot)s[ıiuü]n(?:[ıiuü]z)?)(?!\w)""", re.I)
 _SELF = re.compile(r"(?<!\w)(benim hatam|ben kötü|i'?m (?:so )?(?:bad|trash)|my fault|я нуб|я рак)(?!\w)", re.I)
 
 

@@ -159,6 +159,7 @@ def test_text_chat_never_sends_didnt_catch_that_on_empty_llm(monkeypatch):
     brain = AIBrain()
     monkeypatch.setattr(brain, "active_provider", lambda: "local")
     brain._complete = AsyncMock(return_value="")
+    brain.converse = AsyncMock(return_value="")
 
     # allow_fallback=False (metin sohbeti) -> boş döner, "Didn't catch that..." dönmez
     res_text = asyncio.run(brain.generate_response("bro who are you", use_history=False, allow_fallback=False))

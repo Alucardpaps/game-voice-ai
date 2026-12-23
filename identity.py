@@ -9,6 +9,7 @@ Kart her AI isteğinin sistem talimatına eklenir; son yazılan cevaplar da "tek
 """
 from __future__ import annotations
 
+import re
 import threading
 from collections import deque
 from typing import Deque, Dict
@@ -35,6 +36,19 @@ def _words_for_lang(words: str, lang: str) -> str:
         return ", ".join(items)
     kept = [w for w in items if w.casefold() not in _TR_DEFAULT_WORDS]
     return ", ".join(kept)
+
+
+def drop_avoided(text: str, cfg: Dict) -> str:
+    """"Asla kullanma" listesindeki kelimeleri cümleden çıkarır (model isteme rağmen yazabiliyor)."""
+    words = [w.strip() for w in (cfg.get("identity_avoid") or "").split(",") if w.strip()]
+    if not words or not text:
+        return text
+    pat = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+    out = re.sub(rf"\s*,?\s*(?<!\w)(?:{pat})(?!\w)", "", text, flags=re.I)
+    if out == text:
+        return text
+    out = re.sub(r"\s+([,.!?])", r"\1", re.sub(r"\s{2,}", " ", out)).strip(" ,")
+    return out if re.search(r"\w", out) else ""
 
 
 def note_reply(text: str) -> None:

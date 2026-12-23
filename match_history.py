@@ -67,6 +67,20 @@ def save(summary: Dict[str, Any], when: Optional[float] = None, match_id: str = 
         _write(items)
 
 
+def forget_person(name: str = "") -> None:
+    """Unutulan kişinin (boşsa herkesin) adı eski maç kayıtlarında da kalmaz."""
+    import player_names
+    gone = player_names.key(name)
+    with _lock:
+        items = load()
+        for i in items:
+            for f in ("teammates", "friends", "talked_to"):
+                if i.get(f):
+                    i[f] = [n for n in i[f] if name and player_names.key(n) != gone]
+        if items:
+            _write(items)
+
+
 def clear() -> int:
     with _lock:
         n = len(load())

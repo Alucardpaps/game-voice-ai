@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css?v=8">
+    <link rel="stylesheet" href="/static/app.css?v=9">
 </head>
 <body>
 <div class="app">
@@ -159,7 +159,7 @@
                 <h3 class="sub-h">🗣️ Kendi cümlelerin</h3>
                 <div id="phrase-list" class="phrase-list"></div>
                 <form id="phrase-form" class="phrase-form" autocomplete="off">
-                    <input type="text" id="phrase-input" maxlength="120" placeholder="Cümle ekle (en fazla 20)">
+                    <input type="text" id="phrase-input" aria-label="Yeni hazır cümle" maxlength="120" placeholder="Cümle ekle (en fazla 20)">
                     <button type="submit" class="btn btn-sm">Ekle</button>
                 </form>
             </details>
@@ -176,7 +176,7 @@
                 <div id="meme-grid" class="meme-grid"></div>
                 <h3 class="sub-h">🌐 İnternetten Ara &amp; İndir</h3>
                 <form id="meme-search-form" class="phrase-form" autocomplete="off">
-                    <input type="text" id="meme-search-input" maxlength="60" placeholder="Ara (ör. hamamböceği, yoda, recep)">
+                    <input type="text" id="meme-search-input" aria-label="Meme ara" maxlength="60" placeholder="Ara (ör. hamamböceği, yoda, recep)">
                     <button type="submit" class="btn btn-sm">Ara</button>
                 </form>
                 <div id="meme-search-results" class="phrase-list"></div>
@@ -186,12 +186,13 @@
                 <summary>👥 Ekip &amp; tanıdıklar <span class="muted" id="people-count"></span></summary>
                 <small class="muted">⭐ = ekip arkadaşın: her maç "selam kanka" der, laf sokmaz. Aynı takımda 3 maç görülen otomatik ⭐ olur; yıldıza basıp elle seç/kaldır.</small>
                 <form id="friend-form" class="phrase-form" autocomplete="off">
-                    <input type="text" id="friend-input" maxlength="40" placeholder="Oyun adını yaz, ekibe ekle">
+                    <input type="text" id="friend-input" aria-label="Ekip arkadaşının oyun adı" maxlength="40" placeholder="Oyun adını yaz, ekibe ekle">
                     <button type="submit" class="btn btn-sm">⭐ Ekle</button>
                 </form>
                 <div id="people-learning" class="hint"></div>
                 <div id="people-list" class="phrase-list"></div>
                 <div class="people-foot">
+                    <button type="button" id="btn-history-open" class="link-btn">📄 Tüm konuşmaları aç</button>
                     <button type="button" id="btn-people-clear" class="link-btn danger">Tüm tanıdıkları unut</button>
                 </div>
             </details>
@@ -224,7 +225,7 @@
                     </svg>
                     <span class="level" id="mic-level"></span>
                 </button>
-                <input type="text" id="chat-input" placeholder="Mesaj yaz… (Enter)" maxlength="300">
+                <input type="text" id="chat-input" aria-label="Mesaj" placeholder="Mesaj yaz… (Enter)" maxlength="300">
                 <div class="seg compact" id="chat-mode" title="AI cevap: yapay zeka cevaplar · Söyle: yazdığın aynen okunur">
                     <button type="button" data-mode="ai" class="on">AI cevap</button>
                     <button type="button" data-mode="say">Aynen söyle</button>
@@ -253,9 +254,11 @@
             <h4>Yapay zeka</h4>
             <div class="form2">
                 <label class="field"><span>xAI / Grok anahtarı <a href="https://console.x.ai/team/default/api-keys" target="_blank">al ↗</a></span>
-                    <input type="password" id="setting-xai-key" placeholder="xai-..."></label>
+                    <input type="password" id="setting-xai-key" placeholder="xai-...">
+                    <button type="button" class="btn btn-sm btn-danger hidden key-clear" data-clear-key="xai_api_key">Kayıtlı anahtarı sil</button></label>
                 <label class="field"><span>Gemini anahtarı <a href="https://aistudio.google.com/app/apikey" target="_blank">ücretsiz al ↗</a></span>
-                    <input type="password" id="setting-api-key" placeholder="AIzaSy... veya AQ..."></label>
+                    <input type="password" id="setting-api-key" placeholder="AIzaSy... veya AQ...">
+                    <button type="button" class="btn btn-sm btn-danger hidden key-clear" data-clear-key="gemini_api_key">Kayıtlı anahtarı sil</button></label>
                 <label class="field"><span>Sağlayıcı</span>
                     <select id="setting-ai-provider">
                         <option value="auto">Otomatik (xAI → Gemini → çevrimdışı)</option>
@@ -275,7 +278,7 @@
                         <option value="gpu">Ekran kartı (önerilen: hafif modelle ~0,3 sn)</option>
                         <option value="cpu">İşlemci (ekran kartını kullanmaz ama çok yavaş, ~10 sn)</option>
                     </select>
-                    <small>Oyunla birlikte hafif model kullanın (gemma3:4b ~3 GB). 12B gibi büyük modeller ekran kartı belleğini doldurup oyunu dondurur.</small></label>
+                    <small>Önerilen: gemma4:e4b (~4,6 GB, Türkçesi çok daha iyi). Yanına gemma3:4b de kuruluysa, oyun açıkken yer kalmadığında ona kendiliğinden geçilir. 12B gibi büyük modeller ekran kartı belleğini doldurup oyunu dondurur.</small></label>
                 <label class="field"><span>Otomatikte yerele düş</span>
                     <select id="setting-local-fallback"><option value="false">Kapalı (önerilen)</option><option value="true">Açık</option></select>
                     <small>Açıkken bulut AI hata verince yerel model yüklenir: 12B model ~8 GB ekran kartı + RAM kullanır, oyunda kasma yapabilir.</small></label>
@@ -463,6 +466,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=41"></script>
+<script src="/static/app.js?v=42"></script>
 </body>
 </html>

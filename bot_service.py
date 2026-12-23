@@ -192,7 +192,7 @@ class BotService:
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self.ws_clients: List[Any] = []
         self.chat_history: List[Dict[str, Any]] = []
-        self.auto_mode = load_config().get("auto_mic_enabled", True)
+        self.auto_mode = load_config().get("auto_mode_enabled", True)
         self.last_heard_text = ""
         self.voice_enabled = load_config().get("voice_playback_enabled", True)
         self.text_enabled = load_config().get("text_output_enabled", True)
@@ -221,7 +221,8 @@ class BotService:
         self.tracker = AutoGameTracker(self)
         self._job_lock: Optional[asyncio.Lock] = None
 
-        if self.auto_mic_enabled:
+        # "Bot konuşunca oyun mikini aç" kapalıyken de sohbet okuma, radar ve takım sesi çalışır
+        if self.auto_mode:
             self.start_auto_mode()
 
         # CS2 CFG / GSI yalnızca CS2 modunda
@@ -232,6 +233,20 @@ class BotService:
         if len(self.chat_history) > 100:
             self.chat_history = self.chat_history[-100:]
         self._broadcast({"type": "chat", "data": item})
+
+    def forget_person(self, name: str = "") -> int:
+        """Kişiyi (boşsa herkesi) her yerden siler: hafıza, arşiv, maç geçmişi, süren maçın dalaşma kaydı, panel sohbeti."""
+        import match_history
+        import player_names
+        from people_memory import people
+        n = people.forget(name or None)
+        match_history.forget_person(name)
+        t, gone = self.tracker, player_names.key(name)
+        t.rivals.forget(name)
+        for names in (t.match_report.teammates, t.match_report.talked_to):
+            names[:] = [x for x in names if name and player_names.key(x) != gone]
+        self.chat_history = [h for h in self.chat_history if not h.get("sender") or (name and player_names.key(h["sender"]) != gone)]
+        return n
 
     def _sync_cs2_cfgs(self):
         """CS2 CFG ve GSI dosyalarını yazar (yalnızca CS2 modu)."""
@@ -261,9 +276,14 @@ class BotService:
             "game_chat_key": profile.chat_key,
             "game_ptt_key": profile.ptt_key,
         }
+        cfg = load_config()
         if profile.companion:
-            updates["auto_mic_enabled"] = False
-            self.auto_mic_enabled = False
+            if cfg.get("auto_mic_enabled", True):
+                updates["auto_mic_before_companion"] = True
+            updates["auto_mic_enabled"] = self.auto_mic_enabled = False
+        elif cfg.get("auto_mic_before_companion"):   # oyuna dönünce kullanıcının ayarı geri gelir
+            updates.update(auto_mic_enabled=True, auto_mic_before_companion=False)
+            self.auto_mic_enabled = True
         save_config(updates)
         self.brain.clear_history()
         self._sync_cs2_cfgs()
@@ -314,7 +334,7 @@ class BotService:
         if self.loop:
             asyncio.run_coroutine_threadsafe(self.toggle_text_output(), self.loop)
 
-    async def toggle_text_output(self, enabled: Optional[bool] = None) -> bool:
+    async def toggle_text_output(self, enabled: Optional[bool] = None, announce: bool = True) -> bool:
         """F8 tuşuna basıldığında metinli yanıt yazmayı açar veya kapatır."""
         if enabled is None:
             self.text_enabled = not self.text_enabled
@@ -325,7 +345,7 @@ class BotService:
 
         self._sync_cs2_cfgs()
 
-        if self.voice_enabled:
+        if self.voice_enabled and announce:
             phrase = "Metinli yanıt aktif edildi." if self.text_enabled else "Metinli yanıt kapatıldı."
             await self.speak_phrase(phrase)
         return self.text_enabled
@@ -393,14 +413,10 @@ class BotService:
         """team_only=True: CS2'de say_team; False: say."""
         try:
             import cs2_util
-            if not hasattr(self, "_recent_typed_messages"):
-                self._recent_typed_messages = set()
-            self._recent_typed_messages.add(text.strip().lower())
-            self._recent_typed_messages.add(cs2_util.clean_for_cfg(text).strip().lower())
-            if len(self._recent_typed_messages) > 60:
-                self._recent_typed_messages.clear()
-                self._recent_typed_messages.add(text.strip().lower())
-                self._recent_typed_messages.add(cs2_util.clean_for_cfg(text).strip().lower())
+            now = time.time()   # metin -> yazılma zamanı; yankısı birkaç saniye içinde konsola düşer
+            typed = {k: t for k, t in getattr(self, "_recent_typed_messages", {}).items() if now - t < 15.0}
+            typed[text.strip().lower()] = typed[cs2_util.clean_for_cfg(text).strip().lower()] = now
+            self._recent_typed_messages = typed
 
             cfg = load_config()
             active_game = cfg.get("active_game", "cs2")
@@ -514,6 +530,11 @@ class BotService:
 
     def shutdown(self):
         try:
+            from people_memory import people
+            people.save(force=True)   # kayıt 5 sn'de bir yapılır: son sözler kaybolmasın
+        except Exception as e:
+            print(f"[!] Kişi hafızası kaydedilemedi: {e}")
+        try:
             self.hotkey.stop()
         except Exception:
             pass
@@ -524,6 +545,7 @@ class BotService:
             pass
         try:
             self.stop_auto_mode()
+            self.tracker.wait_stopped()
         except Exception:
             pass
         try:
@@ -669,7 +691,7 @@ class BotService:
             if hasattr(self, "_sync_cs2_cfgs"):
                 self._sync_cs2_cfgs()
         elif action == "text":
-            await self.toggle_text_output(enabled=bool(value))
+            await self.toggle_text_output(enabled=bool(value), announce=False)   # komut onayı takıma söylenmez
         elif action == "calibration":
             save_config({"calibration_record": bool(value)})
         elif action == "lang":
@@ -730,7 +752,11 @@ class BotService:
         if not their:
             return await self.brain.generate_response(text, persona=persona)
         reply = await self.brain.reply_foreign(text, their, persona=persona, friend=True, voice=voice)
-        return languages.with_ask(reply, languages.ask_line(their, own))
+        ask = ""
+        if languages.asks.due("panel") or not reply:   # dil ricası her cevaba eklenmez (AI yoksa tek cevabımız odur)
+            ask = languages.ask_line(their, own)
+            languages.asks.mark("panel")
+        return languages.with_ask(reply, ask)
 
     async def chat(self, text: str, mode: str = "ai", to_game: bool = False) -> Dict[str, Any]:
         """Uygulamadaki mesaj kutusu.
@@ -740,7 +766,7 @@ class BotService:
         to_game=True ise cevap oyun sohbetine de yazılır (yazı açıksa).
         """
         import urllib.parse
-        text = (text or "").strip()
+        text = (text or "").strip()[:1000]
         if not text:
             return {"reply": ""}
         if mode == "say":
