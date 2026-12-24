@@ -226,6 +226,11 @@ class PeopleMemory:
         return {"known": known, "first_in_match": first}
 
     # ---- ekip arkadaşları
+    def note_heard(self, label: str, text: str, channel: str = "team") -> None:
+        """Duyulan (yazılmamış) söz: yalnızca bu maçın akışına girer."""
+        with _lock:
+            self.match_convo.append((label, text[:200], channel))
+
     def _mark_teammate(self, p: Dict[str, Any]) -> bool:
         tm = p.setdefault("team_matches", [])
         if not self.match_id or self.match_id in tm:

@@ -20,7 +20,7 @@ def rig(monkeypatch):
     r = SimpleNamespace(history=[], typed=[], events=[], cfg=cfg)
     bot = SimpleNamespace(
         audio=SimpleNamespace(is_speaking=False, set_state=lambda *_: None),
-        auto_mode=True, text_enabled=True, voice_enabled=False, _recent_typed_messages={},
+        auto_mode=True, text_enabled=True, voice_enabled=False, _recent_typed_messages={}, chat_history=[],
         _broadcast=r.events.append, deliver_mode=lambda k: (True, False),
         append_history=r.history.append, type_in_game_chat=lambda text, team_only=False: r.typed.append(text))
     r.bot, r.t = bot, auto_tracker.AutoGameTracker(bot)
@@ -120,7 +120,7 @@ def test_tilted_team_is_not_answered_one_by_one(rig, monkeypatch):
     for i, who in enumerate(["a1", "b2", "c3", "d4", "e5"]):
         rig.clock[0] += 5
         rig.t._handle_chat_log_line(f"11/24 21:00:{10 + i}  [T] {who}ali: takım çöp ya")
-    assert replies.count("_process_chat_message") <= 1
+    assert replies.count("_answer_chat") == 1
 
 
 def test_team_chat_is_not_leaked_to_all_chat():
@@ -130,3 +130,36 @@ def test_team_chat_is_not_leaked_to_all_chat():
     assert "sessizce" in people.context("Ali", "tr")
     assert "sessizce" not in people.context("Ali", "tr", public=True)
     assert all("sessizce" not in x[1] for x in people.history_pairs("Ali", public=True))
+
+
+def _with_brain(rig, reply="tamamdır geliyorum hemen"):
+    async def ai(*a, **k):
+        return reply
+    rig.bot.brain = SimpleNamespace(_complete=ai, generate_response=ai, reply_foreign=ai, active_provider=lambda: "xai")
+
+
+def test_chat_is_answered_after_team_voice_was_heard(rig, monkeypatch):
+    """Takım sesi bir kez duyulunca sohbet cevabı hazırlanırken çöküyor, bot maç boyunca susuyordu."""
+    _with_brain(rig)
+
+    async def no_reply(*a, **k):
+        return ""
+    monkeypatch.setattr(rig.t, "_voice_reply", no_reply)
+    rig.bot.audio.transcribe_wav_bytes = lambda *a, **k: "smoke atıyorum bekleyin"
+    people.start_match("de_dust2")
+
+    async def run():
+        await rig.t._handle_team_voice(b"\0" * 32044, "game")
+        assert people.match_convo, "takım sesi maç akışına girmeli"
+        await rig.t._process_chat_message("kerem", "bugün nasılsın dostum")
+        await rig.t._process_chat_message("rakip", "sen nerelisin", is_enemy_or_all=True)
+    asyncio.run(run())
+    assert len(rig.typed) == 2
+
+
+def test_reply_error_is_recorded(rig, monkeypatch):
+    async def boom(*a, **k):
+        raise ValueError("deneme")
+    monkeypatch.setattr(rig.t, "_process_chat_message", boom)
+    asyncio.run(rig.t._answer_chat("kerem", "selam", False, ""))
+    assert "ValueError: deneme" in rig.t.chat_error

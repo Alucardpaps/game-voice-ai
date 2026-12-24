@@ -182,6 +182,7 @@ class AutoGameTracker:
         self._form_summary_round: int = 0
         self._form_round_done: Any = None
         self.match_report = MatchReport()
+        self.chat_error = ""   # son sohbet cevabı hatası (panel teşhisi)
         self.last_match_summary: Optional[Dict[str, Any]] = None
         self._last_map_phase: str = ""
         # Takım morali: kısa sürede birden çok sinirli takım mesajı -> bir kez sakinleştir
@@ -655,7 +656,7 @@ class AutoGameTracker:
             return
         self._team_voice_last_reply = now
         self.bot.last_heard_text = text
-        people.match_convo.append(("discord" if src == "discord" else "takım (ses)", text[:200]))
+        people.note_heard("discord" if src == "discord" else "takım (ses)", text, "discord" if src == "discord" else "team")
         self.bot.audio.set_state("thinking")
         try:
             from conversation_analysis import analyze_message
@@ -1249,7 +1250,18 @@ class AutoGameTracker:
         if self.loop:
             greet = people.greeting(clean_sender, lang, side)
             asyncio.run_coroutine_threadsafe(
-                self._process_chat_message(clean_sender, msg, is_enemy_or_all=is_enemy_or_all, greet=greet), self.loop)
+                self._answer_chat(clean_sender, msg, is_enemy_or_all, greet), self.loop)
+
+    async def _answer_chat(self, sender: str, msg: str, is_enemy_or_all: bool, greet: str) -> None:
+        """Cevap hazırlanırken çıkan hata sessizce kaybolmasın: kalibrasyon kaydına ve panel teşhisine düşer."""
+        try:
+            await self._process_chat_message(sender, msg, is_enemy_or_all=is_enemy_or_all, greet=greet)
+        except Exception as e:
+            import traceback
+            where = traceback.extract_tb(e.__traceback__)[-1]
+            self.chat_error = f"{type(e).__name__}: {e} ({os.path.basename(where.filename)}:{where.lineno})"
+            print(f"[!] Sohbet cevabı üretilemedi: {self.chat_error}")
+            calib.log("error", where="chat_reply", text=msg, error=self.chat_error)
 
     # Oyun konuşanın adını vermiyor: ses kanalı tek kişi gibi hatırlanır
     VOICE_LABEL = {"game": "Takım sesi", "discord": "Discord sesi"}
@@ -1284,7 +1296,7 @@ class AutoGameTracker:
 
     async def _foreign_reply(self, text: str, their: str, lang: str, who: str, decision: Dict[str, Any], *,
                              sender: str = "", facts: str = "", persona: str = "", friend: bool = False,
-                             voice: bool = False, history=None, flame: bool = False) -> str:
+                             voice: bool = False, history=None, flame: bool = False, public: bool = False) -> str:
         """Karşıdakinin dilinde cevap + (arada bir) sistemin dilinde konuşma ricası."""
         reply = ""
         if decision["intent"] in ("info_request", "drop_request", "help_request"):
@@ -1296,7 +1308,7 @@ class AutoGameTracker:
         else:
             try:
                 reply = await asyncio.wait_for(self.bot.brain.reply_foreign(
-                    text, their, sender=sender, facts=facts, persona=persona, flame=flame or decision["mode"] == "banter",
+                    text, their, sender=sender, facts=facts, persona=persona, flame=flame or decision["mode"] == "banter", public=public,
                     friend=friend, voice=voice, history=history, attitude=people.attitude_prompt(sender or who, "en")), timeout=7.0)
             except asyncio.TimeoutError:
                 reply = ""
@@ -1349,7 +1361,7 @@ class AutoGameTracker:
             reply = await self._foreign_reply(
                 msg, their, lang, sender, decision, sender=sender, friend=is_friend, history=history,
                 facts=cs2_context.chat_facts(self._ctx_for(sender, "en"), sender, "en"),
-                flame=is_enemy_or_all and people.stage(sender) == "nemesis",
+                flame=is_enemy_or_all and people.stage(sender) == "nemesis", public=is_enemy_or_all,
                 persona=tone_mod.persona_for("banter" if is_enemy_or_all else "chat", config))
             if reply:
                 self.rivals.add_line(sender, "me", reply)

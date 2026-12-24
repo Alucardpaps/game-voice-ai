@@ -367,6 +367,7 @@ async def api_diagnostics():
         "radar_error": radar_scanner.last_error,
         "radar_last": radar_scanner.last_result or {},
         "game_voice": {"enabled": bool(cfg.get("team_voice_listen", False)), **st["game"]},
+        "chat_error": bot_service.tracker.chat_error,
         "discord_voice": {"enabled": bool(cfg.get("team_voice_discord", False)), **st["discord"]},
     }
 

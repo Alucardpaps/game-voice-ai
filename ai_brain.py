@@ -993,7 +993,7 @@ class AIBrain:
 
     async def reply_foreign(self, text: str, their: str, *, sender: str = "", facts: str = "", persona: str = "",
                             flame: bool = False, friend: bool = False, voice: bool = False, history=None,
-                            attitude: str = "") -> str:
+                            attitude: str = "", public: bool = False) -> str:
         """Başka dilde yazan/konuşan oyuncuya onun dilinde kısa cevap. AI yoksa ya da dil tutmazsa boş."""
         import languages
         if self.active_provider() == "offline":
@@ -1006,7 +1006,7 @@ class AIBrain:
             if sender:
                 from people_memory import people
                 people_attitude = people.attitude_prompt(sender, their)
-                memory = people.remembered(sender, text, their, dialogue.situation(text) == "remember")
+                memory = people.remembered(sender, text, their, dialogue.situation(text) == "remember", public=public)
             own = (dialogue.same_language([mine], their) or [""])[0] if mine else ""
             reply = await self.converse(text, their, persona=persona, who="friend" if friend else "enemy" if flame else "team",
                                         voice=voice, last_bot=own, mood=people_attitude, styled=flame, memory=memory)
