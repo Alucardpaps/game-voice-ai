@@ -154,6 +154,14 @@ _RADIO_LINES = (
     "enemy down", "target down", "contact", "hold position", "follow me", "cover me", "regroup", "fall back", "stick together",
     "i'm bringing the hostages out", "hostage secured", "i have the hostage", "bomb site clear", "planting", "defusing", "counter terrorists win",
     "terrorists win", "laying down fire", "for a fire", "smoke", "flashbang", "fire in the hole",
+    # karakterlerin kendi replikleri ve tanımanın bozduğu halleri (gerçek maç kayıtlarından)
+    "the bomb has been planted", "bob has been planted", "all has been planted", "the bomb has been defused", "all has been defused",
+    "activated in the bulb", "i planted the bomb", "lay down smoke", "laying down smoke", "throw in a grenade", "throw in a flashbang",
+    "throw in the flashback", "i throw a flashbang", "i'm doing a flashback", "there is a flashback", "tornado out", "in century out",
+    "throw fire", "let's call my brother", "let's call", "we must win", "gear up", "create up", "turn it out", "carists win",
+    "remember this is bandit country", "poison moves", "this is real life", "remember this isn't the killing house anymore",
+    "remove any doubts in your head", "it's us or them", "these fellas are gonna regret waking up this morning",
+    "these boys have got a ball in arsenal", "and they don't mind using it", "open my box", "full box",
 )
 _ADDRESS = re.compile(r"\b(?:son|boys|team|my brother|brothers|fellas|squad|everyone|now)\b", re.I)
 
@@ -170,7 +178,8 @@ def _is_radio_clause(clause: str) -> bool:
 def is_game_radio(text: str) -> bool:
     """Cümlenin yarısından fazlası bilinen telsiz kalıbıysa oyunun kendi sesidir."""
     clauses = [c.strip() for c in re.split(r"[.,!?;]+", text or "") if c.strip()]
-    if clauses and all(_is_radio_clause(c) for c in clauses):
+    total = sum(len(c.split()) for c in clauses)
+    if clauses and sum(len(c.split()) for c in clauses if _is_radio_clause(c)) >= 0.75 * total:
         return True
     t = re.sub(r"[^\w' -]+", " ", (text or "")).strip()
     if not t:

@@ -444,7 +444,16 @@ function bindUi() {
 
     $("persona-select").addEventListener("change", (e) => {
         const label = e.target.selectedOptions[0].textContent;
+        syncPersonaBadge(e.target.value, label);
         saveCfg({ selected_persona: e.target.value }, `Cevap tarzı: ${label}`).then(loadTones);
+    });
+    document.querySelectorAll(".starter-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const p = btn.dataset.prompt || "";
+            if (!p) return;
+            $("chat-input").value = p;
+            $("chat-form").requestSubmit();
+        });
     });
     $("lang-select").addEventListener("change", async (e) => {
         try { await post("/api/language/set", { language: e.target.value }); } catch (err) { toast("Dil değiştirilemedi"); }
@@ -562,6 +571,7 @@ async function loadConfig() {
     }
     setProvider(cfg.ai_provider_active || cfg.ai_provider || "offline");
     $("persona-select").value = cfg.selected_persona || "argo";
+    syncPersonaBadge(cfg.selected_persona || "argo");
     $("lang-select").value = cfg.ai_language || "tr";
     $("toggle-auto-switch").checked = cfg.auto_switch_game !== false;
     setChecked("toggle-voice-playback", cfg.voice_playback_enabled !== false);
@@ -743,6 +753,44 @@ async function saveSettings() {
 }
 
 // ---------------------------------------------------------------- temalar (kimlik, karakterler, memeler)
+const QUICK_PERSONAS = [
+    ["grok", "💀 Sert"],
+    ["argo", "😎 Argo"],
+    ["egirl", "🎀 E-Girl"],
+    ["hamambocegi", "🪳 Böcek"],
+    ["darth_vader", "😈 Vader"],
+    ["yoda", "🧙 Yoda"],
+    ["tryhard", "🏆 IGL"],
+];
+
+function syncPersonaBadge(pid, label) {
+    const sel = $("persona-select");
+    const opt = sel && sel.querySelector(`option[value="${CSS.escape(pid || "")}"]`);
+    const txt = label || (opt ? opt.textContent : pid || "—");
+    if ($("header-persona")) $("header-persona").textContent = txt;
+    const row = $("quick-personas");
+    if (row) row.querySelectorAll(".qchip").forEach((b) => b.classList.toggle("on", b.dataset.pid === pid));
+}
+
+function renderQuickPersonas() {
+    const row = $("quick-personas");
+    if (!row) return;
+    row.innerHTML = "";
+    const cur = $("persona-select")?.value || "argo";
+    QUICK_PERSONAS.forEach(([pid, lbl]) => {
+        const b = el("button", "qchip" + (cur === pid ? " on" : ""), lbl);
+        b.type = "button";
+        b.dataset.pid = pid;
+        b.addEventListener("click", () => {
+            const sel = $("persona-select");
+            if (!sel || !sel.querySelector(`option[value="${CSS.escape(pid)}"]`)) return;
+            sel.value = pid;
+            sel.dispatchEvent(new Event("change"));
+        });
+        row.appendChild(b);
+    });
+}
+
 async function loadPersonas() {
     let d;
     try { d = await api("/api/personas"); } catch (e) { return; }
@@ -759,6 +807,8 @@ async function loadPersonas() {
         sel.appendChild(og);
     });
     if (prev && sel.querySelector(`option[value="${CSS.escape(prev)}"]`)) sel.value = prev;
+    renderQuickPersonas();
+    syncPersonaBadge(sel.value);
 }
 
 // ---------------------------------------------------------------- internet memeleri
@@ -1158,15 +1208,64 @@ async function loadPhrases() {
 }
 
 // ---------------------------------------------------------------- oyun
+const QUICK_GAMES = [
+    ["cs2", "🔫 CS2"],
+    ["lol", "🐉 LoL"],
+    ["dota2", "🛡️ Dota 2"],
+    ["fortnite", "🏗️ Fortnite"],
+    ["poe2", "⚔️ PoE2"],
+    ["valorant", "🎯 Valo"],
+];
+const GENRE_LABELS = {
+    tactical_fps: "Taktik FPS", moba: "MOBA", battle_royale: "Battle Royale",
+    hero_shooter: "Hero Shooter", arpg: "ARPG", extraction: "Extraction",
+    sports: "Spor", action_rpg: "Action RPG", rpg: "RPG", survival: "Survival",
+    coop_horror: "Co-op Korku", coop: "Co-op", sandbox: "Sandbox",
+    mmorpg: "MMORPG", moba_shooter: "MOBA Shooter", voice: "Ses Kanalı",
+};
+
+function renderQuickGames(activeId) {
+    const row = $("quick-games");
+    if (!row) return;
+    row.innerHTML = "";
+    QUICK_GAMES.forEach(([gid, lbl]) => {
+        const b = el("button", "qchip" + (activeId === gid ? " on" : ""), lbl);
+        b.type = "button";
+        b.dataset.gid = gid;
+        b.addEventListener("click", () => {
+            post("/api/games/select", { id: gid }).catch(() => toast("Oyun seçilemedi"));
+        });
+        row.appendChild(b);
+    });
+}
+
 async function loadGames() {
     try {
         const d = await api("/api/games");
         const s = $("game-select");
         s.innerHTML = "";
-        (d.games || []).forEach((g) => {
-            const tag = g.running ? " · çalışıyor" : (g.installed ? " · PC'de" : "");
-            s.appendChild(new Option(`${g.icon || "🎮"} ${g.name}${tag}`, g.id));
+        const games = d.games || [];
+        const buckets = {
+            "🟢 Çalışan / PC'de": [],
+            "⭐ Popüler Oyunlar": [],
+            "🎮 Diğer Oyunlar": [],
+        };
+        games.forEach((g) => {
+            if (g.running || g.installed) buckets["🟢 Çalışan / PC'de"].push(g);
+            else if (g.popular) buckets["⭐ Popüler Oyunlar"].push(g);
+            else buckets["🎮 Diğer Oyunlar"].push(g);
         });
+        Object.entries(buckets).forEach(([grp, items]) => {
+            if (!items.length) return;
+            const og = document.createElement("optgroup");
+            og.label = grp;
+            items.forEach((g) => {
+                const tag = g.running ? " · çalışıyor" : (g.installed ? " · PC'de" : "");
+                og.appendChild(new Option(`${g.icon || "🎮"} ${g.name}${tag}`, g.id));
+            });
+            s.appendChild(og);
+        });
+        renderQuickGames(d.active?.id || "");
         if (d.active) applyGame(d.active);
     } catch (e) { /* sunucu yoksa boş */ }
 }
@@ -1174,6 +1273,13 @@ function applyGame(g) {
     if ($("game-select").querySelector(`option[value="${CSS.escape(g.id)}"]`)) $("game-select").value = g.id;
     $("cs2-info-card").classList.toggle("hidden", !g.supports_gsi);
     $("sb-game-name").textContent = g.name || "";
+    if ($("header-game")) $("header-game").textContent = `${g.icon || "🎮"} ${g.name || "Oyun"}`;
+    const badge = $("game-mode-badge");
+    if (badge) {
+        badge.textContent = g.supports_gsi ? "GSI Canlı" : (g.companion ? "🎧 Yoldaş" : (GENRE_LABELS[g.genre] || ""));
+    }
+    const qg = $("quick-games");
+    if (qg) qg.querySelectorAll(".qchip").forEach((b) => b.classList.toggle("on", b.dataset.gid === g.id));
 }
 
 async function loadSoundboard() {

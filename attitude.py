@@ -12,7 +12,7 @@ from typing import Any, Dict, Optional
 
 STAGES = ("nemesis", "tense", "neutral", "respect", "close")
 POINTS = {"insult": -18.0, "apology": 28.0, "praise": 12.0, "encouragement": 9.0, "thanks": 8.0,
-          "laugh": 5.0, "greeting": 4.0, "killed_me": -2.0}
+          "laugh": 5.0, "greeting": 3.0, "killed_me": -2.0}
 _ONCE_PER_MATCH = {"greeting"}
 FORGET = 0.8   # yeni maçta kalan oran
 
@@ -59,9 +59,11 @@ def apply(p: Dict[str, Any], event: Optional[str], match_id: str, text: str = ""
             p.setdefault("mood_once", []).append(event)
     delta = POINTS.get(event or "", 0.0)
     if event == "insult":
+        if score > 0:
+            score *= 0.25       # hakaret önceki iyi niyeti hızla eritir
         last = p.get("grudge") or {}
         if last.get("m") == match_id:
-            delta *= 1.3   # aynı maçta üst üste
+            delta *= 1.3        # aynı maçta üst üste
         p["grudge"] = {"text": (text or "")[:80], "m": match_id, "t": int(time.time())}
     elif event == "apology" and score + delta > -55:
         p.pop("grudge", None)   # barışıldı

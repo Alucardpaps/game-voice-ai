@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/app.css?v=9">
+    <link rel="stylesheet" href="/static/app.css?v=11">
 </head>
 <body>
 <div class="app">
@@ -18,6 +18,8 @@
             <span class="dot"></span><span id="status-text">Hazır</span>
         </div>
         <span class="pill" title="Aktif yapay zeka">AI: <b id="header-provider">—</b></span>
+        <span class="pill pill-accent" title="Aktif oyun modu"><span id="header-game">🎮 Oyun</span></span>
+        <span class="pill pill-persona" title="Aktif kişilik"><span id="header-persona">😎 Argo</span></span>
         <span class="pill" title="Bas-konuş kısayolu">Bas-konuş: <b id="header-hotkey">CAPS LOCK</b></span>
         <div class="spacer"></div>
         <button id="btn-toggle-wheel" class="btn" title="Eylem, Meme &amp; Hamamböceği çarkı (oyunda F2)">🎡 Çark (<span id="header-wheel-key">F2</span>)</button>
@@ -30,13 +32,14 @@
             <section class="card">
                 <div class="row">
                     <label class="field grow">
-                        <span>Oyun</span>
+                        <span>Oyun <em class="mode-badge" id="game-mode-badge"></em></span>
                         <select id="game-select"></select>
                     </label>
                     <label class="check" title="Çalışan oyunu otomatik seç">
                         <input type="checkbox" id="toggle-auto-switch" checked> Oto
                     </label>
                 </div>
+                <div class="quick-chips" id="quick-games" aria-label="Hızlı oyun seçimi"></div>
                 <div class="row">
                     <label class="field grow">
                         <span>Cevap tarzı</span>
@@ -67,6 +70,7 @@
                         </select>
                     </label>
                 </div>
+                <div class="quick-chips" id="quick-personas" aria-label="Hızlı kişilik seçimi"></div>
                 <div class="field preset-field">
                     <span>Hızlı profil</span>
                     <div class="preset-row" id="preset-row"></div>
@@ -214,6 +218,12 @@
                     <div class="empty-icon">💬</div>
                     <p><b>Bir şey yaz ya da mikrofona bas.</b></p>
                     <p class="muted">Oyundayken <kbd id="guide-hotkey-txt">CAPS LOCK</kbd> ile konuş · <kbd id="guide-wheel-hotkey-txt">F2</kbd> çark</p>
+                    <div class="starter-row" id="starter-prompts">
+                        <button type="button" class="starter-chip" data-prompt="bu el ne yapıyoruz kanka?">💬 "bu el ne yapıyoruz?"</button>
+                        <button type="button" class="starter-chip" data-prompt="ez noobs">🔥 "ez noobs"</button>
+                        <button type="button" class="starter-chip" data-prompt="pingim 200 uçuyor ya">📶 "pingim 200"</button>
+                        <button type="button" class="starter-chip" data-prompt="helal çok iyi oynadın">🏆 "helal çok iyi"</button>
+                    </div>
                 </div>
             </div>
 
@@ -466,6 +476,6 @@
 </div>
 
 <div id="toast" class="toast hidden" role="status"></div>
-<script src="/static/app.js?v=42"></script>
+<script src="/static/app.js?v=43"></script>
 </body>
 </html>

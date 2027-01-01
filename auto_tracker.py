@@ -13,7 +13,7 @@ import tone as tone_mod
 from calibration import recorder as calib
 from match_summary import MatchReport
 from people_memory import people
-from typing import Optional, Dict, Any, List, Set
+from typing import Optional, Dict, Any, List, Set, Iterable
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
@@ -182,6 +182,7 @@ class AutoGameTracker:
         self._form_summary_round: int = 0
         self._form_round_done: Any = None
         self.match_report = MatchReport()
+        self._team_voice_busy = False
         self.chat_error = ""   # son sohbet cevabı hatası (panel teşhisi)
         self.last_match_summary: Optional[Dict[str, Any]] = None
         self._last_map_phase: str = ""
@@ -633,10 +634,15 @@ class AutoGameTracker:
         from conversation_analysis import is_stt_hallucination
         from voice_listener import is_game_radio
         text = (text or "").strip()
-        if len(text.split()) < 2 or is_stt_hallucination(text):
-            return  # tek kelime / gürültü tekrarı: cevap verme
-        if src == "game" and is_game_radio(text):
-            return  # oyunun kendi spikeri / karakter telsizi
+        from conversation_analysis import analyze_message
+        drop = ("anlaşılmadı" if not text else
+                # tek kelime çoğunlukla gürültü; "hello?" ya da "thanks" ise gerçek sözdür
+                "tek kelime" if len(text.split()) < 2 and analyze_message(text)["intent"] not in ("greeting", "question", "thanks", "quiet_request") else
+                "gürültü" if is_stt_hallucination(text) else
+                "oyun telsizi" if src == "game" and is_game_radio(text) else "")
+        if drop:
+            calib.log("voice_skip", src=src, reason=drop, text=text)
+            return
         recent_bot = [h.get("bot", "") for h in self.bot.chat_history[-6:]]
         if looks_like_echo(text, recent_bot):
             return
@@ -644,7 +650,8 @@ class AutoGameTracker:
         source_tag = "discord" if src == "discord" else "team"
         status["last_text"] = text
         now = time.time()
-        if self.bot.audio.is_speaking or now - self._team_voice_last_reply < float(cfg.get("team_voice_cooldown", 6.0)):
+        if (self.bot.audio.is_speaking or self._team_voice_busy
+                or now - self._team_voice_last_reply < float(cfg.get("team_voice_cooldown", 6.0))):
             # Cevap vermesek de duyulanı panele yaz (konuşma kaçmasın)
             self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
             calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text, intent="", replied=False)
@@ -654,14 +661,15 @@ class AutoGameTracker:
             self.bot.append_history({"user": text, "source": source_tag, "bot": "", "incoming_text": text, "time": time.strftime("%H:%M:%S")})
             calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text, intent="", replied=False)
             return
-        self._team_voice_last_reply = now
+        self._team_voice_busy = True
         self.bot.last_heard_text = text
         people.note_heard("discord" if src == "discord" else "takım (ses)", text, "discord" if src == "discord" else "team")
         self.bot.audio.set_state("thinking")
         try:
-            from conversation_analysis import analyze_message
             people.note_voice(self.VOICE_LABEL[src], text, analyze_message(text)["intent"], languages.detect(text) or "")
-            reply_mode = "selective" if src == "game" else cfg.get("reply_mode", "most")
+            reply_mode = cfg.get("reply_mode", "most")
+            if src == "game" and len(text.split()) < 3:
+                reply_mode = "selective"   # oyun sesinde iki kelimelik düz söz çoğunlukla bozuk tanımadır
             reply = strip_name_prefix(
                 await self._voice_reply(text, lang, channel="discord" if src == "discord" else "team",
                                         reply_mode=reply_mode) or ""
@@ -669,8 +677,11 @@ class AutoGameTracker:
         except Exception as e:
             print(f"[!] Takım sesine cevap üretilemedi: {e}")
             reply = ""
+        finally:
+            self._team_voice_busy = False
         status["last_reply"] = reply
         if reply:
+            self._team_voice_last_reply = time.time()   # yalnızca cevap verilince bekle: cevapsız söz sonrakini yutmasın
             people.note_reply(self.VOICE_LABEL[src], reply)
         print(f"[Ses: {src}] '{text}' -> '{reply}'")
         calib.log("voice", src=src, seconds=round(max(0, len(wav) - 44) / 32000, 2), text=text,
@@ -1200,12 +1211,12 @@ class AutoGameTracker:
                            my_names=list(known_self | {my_name_lower}), banter_enabled=banter_ok,
                            reply_mode=cfg.get("reply_mode", "most"))
         if pre["intent"] == "quiet_request" and not is_enemy_or_all:
-            self._quiet_until = now + 120.0  # takım "sus" dedi: 2 dk gereksiz yorum yok
+            self._team_quiet(now)  # takım "sus" dedi: 2 dk gereksiz yorum yok
         calib.log("chat", channel="all" if is_enemy_or_all else "team", intent=pre["intent"], mode=pre["mode"], text=msg)
         self.match_report.note_chat(replied=pre["mode"] != "none")
         self.match_report.note_person(clean_sender)
         mentioned = any(len(n) >= 3 and n in msg.lower() for n in known_self | {my_name_lower})
-        skip = now < getattr(self, "_quiet_until", 0.0) and not mentioned and pre["intent"] != "info_request"
+        skip = not mentioned and self._quiet_blocks(pre["intent"], now, all_chat=is_enemy_or_all)
         if not is_enemy_or_all and pre["intent"] == "frustration":
             # Takım toptan sinirliyken herkese ayrı ayrı "sakin ol" yazma: ya moral cümlesi ya dakikada bir teselli
             calmed = self._note_team_mood() or now - getattr(self, "_last_calm", 0.0) < 60.0
@@ -1251,6 +1262,23 @@ class AutoGameTracker:
             greet = people.greeting(clean_sender, lang, side)
             asyncio.run_coroutine_threadsafe(
                 self._answer_chat(clean_sender, msg, is_enemy_or_all, greet), self.loop)
+
+    def _team_quiet(self, now: float) -> None:
+        if now >= getattr(self, "_quiet_until", 0.0):
+            self._quiet_by_user = False   # kullanıcının kendi "bot sus" isteği sürüyorsa hafifletilmez
+        self._quiet_until = max(getattr(self, "_quiet_until", 0.0), now + 120.0)
+
+    def _quiet_blocks(self, intent: str, now: float, all_chat: bool = False) -> bool:
+        """Susma süresinde bu söz cevapsız mı kalmalı?
+
+        Kullanıcı "bot sus" dediyse bilgi isteği dışında hepsi. Takımdan biri "stfu" yazdıysa kendiliğinden konuşma durur
+        ama soru, selam ve istek cevapsız kalmaz; rakiplerin okuduğu genel sohbeti de etkilemez.
+        """
+        if now >= getattr(self, "_quiet_until", 0.0) or intent == "info_request":
+            return False
+        if getattr(self, "_quiet_by_user", False):
+            return True
+        return not all_chat and intent not in ("question", "greeting", "drop_request", "help_request")
 
     async def _answer_chat(self, sender: str, msg: str, is_enemy_or_all: bool, greet: str) -> None:
         """Cevap hazırlanırken çıkan hata sessizce kaybolmasın: kalibrasyon kaydına ve panel teşhisine düşer."""
@@ -1330,6 +1358,22 @@ class AutoGameTracker:
                 return bool(self.my_team) and p.get("team") != self.my_team
         return None
 
+    def _addressed_other_player(self, msg: str, sender: str, my_names: Iterable[str]) -> bool:
+        """Mesaj bizi değil de allplayers'daki başka bir oyuncuyu açıkça adıyla hedef alıyorsa True."""
+        low = (msg or "").casefold()
+        if any(n and len(n) >= 3 and re.search(rf"(?<!\w){re.escape(n.casefold())}(?!\w)", low) for n in my_names):
+            return False
+        sender_key = player_names.key(sender)
+        my_keys = {player_names.key(n) for n in my_names if n}
+        for p in self.last_allplayers.values():
+            pname = (p.get("name") or "").strip()
+            pk = player_names.key(pname)
+            if len(pname) < 3 or not pk or pk == sender_key or pk in my_keys:
+                continue
+            if re.search(rf"(?<!\w){re.escape(pname.casefold())}(?!\w)", low):
+                return True
+        return False
+
     async def _process_chat_message(self, sender: str, msg: str, is_enemy_or_all: bool = False, greet: str = ""):
         # Mikrofon konuşması işleniyorsa bekle (eskiden yazılı mesaj sessizce atılıyordu)
         for _ in range(30):
@@ -1341,21 +1385,48 @@ class AutoGameTracker:
         
         from conversation_analysis import decide_reply
         my_name = self.my_name or (self.last_gsi_state.get("player_name") or "Oyuncu").strip()
+        my_names = [n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"]
         # Rakiplik yalnızca allplayers takım bilgisiyle doğrulanır: all chat'e takım arkadaşı da yazabilir.
         sender_is_enemy = self._sender_is_enemy(sender)
         decision = decide_reply(
             msg, channel="all" if is_enemy_or_all else "team", lang=lang,
-            my_names=[n for n in (getattr(self, "_known_my_names", set()) | self._configured_names() | {my_name.lower()}) if n and n != "oyuncu"],
+            my_names=my_names,
             sender_is_enemy=sender_is_enemy, banter_enabled=bool(config.get("enemy_banter_enabled", True)),
             known={"enemy_loc": self.get_enemy_callout(lang=lang)}, reply_mode=config.get("reply_mode", "most"),
         )
         print(f"[Sohbet] {sender}: {msg} -> tür={decision['intent']} cevap={decision['mode']}")
+        # ALL chat'te açıkça başka bir oyuncuya sorulan soru/bot suçlamasına üstümüze alınıp atlama
+        if is_enemy_or_all and self._addressed_other_player(msg, sender, my_names):
+            if decision["intent"] != "greeting":
+                return
+        is_friend = people.is_friend(sender)
+        # Bot suçlaması yabancı dil yoluna girmeden önce yakalanır (yoksa AI "beep boop, speak Turkish pls" üretiyordu)
+        if (
+            is_enemy_or_all
+            and not is_friend
+            and sender_is_enemy is not False
+            and cs2_context.is_bot_accusation(msg)
+            and bool(config.get("enemy_banter_enabled", True))
+            and (decision["mode"] != "none" or self._foreign_lang(msg, lang))
+        ):
+            if not self.rivals.allow_reply(sender):
+                return   # karşıdaki de botsa sonsuz "bot musun" döngüsüne girme
+            deflect_lang = self._foreign_lang(msg, lang) or lang
+            if deflect_lang not in languages.OWN_LANGS:
+                deflect_lang = lang
+            reply = cs2_context.humanize_chat(cs2_context.bot_deflect(deflect_lang, msg), deflect_lang)
+            await self._send_chat_reply(sender, reply, is_enemy_or_all)
+            return
+        # Evrensel oyun selamı/vedası ("gg wp everyone", "glhf"): yabancı dil "speak X pls" zinciri başlatma
+        if decision["intent"] == "greeting" and decision["mode"] == "template" and re.search(r"\b(?:gg|ggwp|glhf|gl\s+hf|gg\s+wp)\b", msg, re.I):
+            reply = cs2_context.humanize_chat(strip_name_prefix(decision["reply"]), lang)
+            await self._send_chat_reply(sender, reply, is_enemy_or_all)
+            return
         their = self._foreign_lang(msg, lang)
         if their and self._foreign_wants_reply(
                 msg, lang, sender, decision, not is_enemy_or_all or bool(config.get("enemy_banter_enabled", True))):
             if not self.rivals.allow_reply(sender):
                 return
-            is_friend = people.is_friend(sender)
             history = self.rivals.lines(sender) or people.history_pairs(sender, public=is_enemy_or_all)
             self.rivals.add_line(sender, sender, msg)
             reply = await self._foreign_reply(
@@ -1371,7 +1442,6 @@ class AutoGameTracker:
             if greet and decision["intent"] not in ("quiet_request", "noise", "tactical_info"):
                 await self._send_chat_reply(sender, greet, is_enemy_or_all)
             return
-        is_friend = people.is_friend(sender)
         stage = people.stage(sender)  # bu kişiye karşı tavrımız (maçlar arası hatırlanır)
         quick_reply = decision["reply"] if decision["mode"] == "template" else ""
         ready_reply = ""  # AI özgün cevap üretemezse kullanılacak hazır cümle
@@ -1623,8 +1693,8 @@ class AutoGameTracker:
         )
         print(f"[Ses] '{text}' -> tür={decision['intent']} cevap={decision['mode']}")
         if decision["intent"] == "quiet_request":
-            self._quiet_until = time.time() + 120.0  # "sus" dendi: 2 dk gereksiz yorum yok
-        elif time.time() < getattr(self, "_quiet_until", 0.0) and decision["intent"] != "info_request":
+            self._team_quiet(time.time())  # "sus" dendi: 2 dk gereksiz yorum yok
+        elif self._quiet_blocks(decision["intent"], time.time()):
             return ""
         their = self._foreign_lang(text, lang)
         if their and self._foreign_wants_reply(
@@ -2554,7 +2624,9 @@ class AutoGameTracker:
                                  "time": time.strftime("%H:%M:%S")})
         self.bot._broadcast({"type": "match_summary", "data": data})
         if self.bot.voice_enabled and data["rounds"]:
-            await self._emit(data["spoken"], "FORM", type_chat=False, speak=True)
+            # 0 kill veya düşük ADR'li maç sonuna "övgü" tonu (ör. "you're cooking!") ekleme
+            good_match = (data.get("kills", 0) >= 3) or (data.get("kills", 0) > 0 and (data.get("adr") or 0) >= 65)
+            await self._emit(data["spoken"], "FORM" if good_match else "MATCH_SUMMARY", type_chat=False, speak=True)
 
     async def _learn_people(self, lang: str) -> None:
         try:
@@ -2629,7 +2701,7 @@ class AutoGameTracker:
                 parts.append(f"enemy {seen}")
             if round_kills:
                 parts.append(f"got {round_kills}")
-            if enemies_left is not None:
+            if enemies_left:
                 parts.append(f"{enemies_left} left")
         elif lang == "ru":
             parts.append(f"Умер {my_l}" if my_l else "Я умер")
@@ -2641,7 +2713,7 @@ class AutoGameTracker:
                 parts.append(f"враг {seen}")
             if round_kills:
                 parts.append(f"забрал {round_kills}")
-            if enemies_left is not None:
+            if enemies_left:
                 parts.append(f"осталось {enemies_left}")
         else:
             parts.append(f"Öldüm {my_l}" if my_l else "Öldüm")
@@ -2654,7 +2726,7 @@ class AutoGameTracker:
                 parts.append(f"düşman {seen}")
             if round_kills:
                 parts.append(f"{round_kills} aldım")
-            if enemies_left is not None:
+            if enemies_left:
                 parts.append(f"{enemies_left} kaldı")
         return ", ".join(parts)
 

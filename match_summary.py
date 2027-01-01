@@ -153,7 +153,9 @@ class MatchReport:
         adr = f", ADR {d['adr']}" if d["adr"] is not None else ""
         top = d["moments"][0] if d["moments"] else None
         if lang == "en":
-            s = f"Match over: {d['kills']} kills, {d['deaths']} deaths{adr}."
+            kw = "kill" if d["kills"] == 1 else "kills"
+            dw = "death" if d["deaths"] == 1 else "deaths"
+            s = f"Match over: {d['kills']} {kw}, {d['deaths']} {dw}{adr}."
             return s + (f" {top[1]} {top[0]}." if top else "")
         if lang == "ru":
             s = f"Матч окончен: {d['kills']} убийств, {d['deaths']} смертей{adr}."

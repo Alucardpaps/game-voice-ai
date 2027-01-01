@@ -952,7 +952,7 @@ class AIBrain:
         custom = (cfg.get("custom_persona_prompt") or "") if persona == "custom" else ""
         limit = max(1, min(4, int(cfg.get("local_ai_candidates", 3) or 1)))
         recent = (identity.recent() + list(self._recent_replies)[-10:] + _chosen_replies + log.bad_replies()
-                  + dialogue.shot_replies(lang))
+                  + dialogue.shot_replies(lang) + dialogue.persona_examples(persona, lang))
         best, best_score, best_angle, start = "", -99.0, "", _t.monotonic()
         known = dialogue.situation(msg)
         for i in range(0 if known == "mic_check" else limit):   # sesi duyup duymadığımız bir bilgi: modele bırakılmaz
@@ -1546,6 +1546,8 @@ class AIBrain:
             large_pool = MACRO_POOL.get(cat, {}).get(lang) or MACRO_POOL.get("roast", {}).get(lang, [])
         except Exception:
             large_pool = None
+        if profile is not None and not is_tactical_fps(profile) and game_pool:
+            large_pool = list(game_pool)   # ortak havuz CS2 ağırlıklı: LoL/Dota'da oyunun kendi cümleleri
         target_pool = persona_pool if persona_pool else (large_pool if large_pool else fallbacks_dict.get(cat, fallbacks_dict["roast"]))
 
         if self.active_provider() == "offline":

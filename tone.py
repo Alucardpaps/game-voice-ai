@@ -137,8 +137,20 @@ _recent: Dict[str, deque] = {}
 def tone_for(area: str, cfg: Dict) -> str:
     """Alan için seçili ton. "auto" ya da boş: ana cevap tarzını izler."""
     t = (cfg.get(f"tone_{area}") or "auto").lower()
+    if t not in TONES and t != "auto":
+        try:
+            from personas import resolve_persona
+            t = resolve_persona(t)
+        except Exception:
+            pass
     if t not in TONES:
-        t = PERSONA_TO_TONE.get((cfg.get("selected_persona") or "argo").lower(), "argo")
+        sel = (cfg.get("selected_persona") or "argo").lower()
+        try:
+            from personas import resolve_persona
+            sel = resolve_persona(sel)
+        except Exception:
+            pass
+        t = PERSONA_TO_TONE.get(sel, "argo")
     return t
 
 
@@ -162,7 +174,7 @@ def stylize(text: str, area: str, lang: str, tone: str, rate: Optional[float] = 
     pool = _FLAVOR.get(tone, {}).get(lang, {}).get(area) or []
     r = _RATE.get(area, 1.0) if rate is None else rate
     if rate is None and tone in _CHARACTER_TONES:
-        r *= 0.5  # karakter ön ekleri ("JARVIS taradı:") her cümlede olmasın
+        r *= 0.75  # karakter üslubu hissedilsin ama her cümlede spam olmasın
     if not pool or random.random() > r:
         return text
     key = f"{tone}:{lang}:{area}"

@@ -677,6 +677,7 @@ class BotService:
         lang = (cfg.get("ai_language") or "tr").lower()
         if action == "quiet":
             self.tracker._quiet_until = (time.time() + 120.0) if value else 0.0
+            self.tracker._quiet_by_user = bool(value)
         elif action == "info":
             save_config({"radar_auto_callouts": bool(value)})
         elif action == "voice":

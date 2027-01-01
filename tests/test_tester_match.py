@@ -163,3 +163,47 @@ def test_reply_error_is_recorded(rig, monkeypatch):
     monkeypatch.setattr(rig.t, "_process_chat_message", boom)
     asyncio.run(rig.t._answer_chat("kerem", "selam", False, ""))
     assert "ValueError: deneme" in rig.t.chat_error
+
+
+def test_stfu_from_team_does_not_block_questions(rig):
+    rig.t._team_quiet(rig.clock[0])
+    now = rig.clock[0] + 10
+    assert not rig.t._quiet_blocks("question", now) and not rig.t._quiet_blocks("greeting", now)
+    assert rig.t._quiet_blocks("conversation", now) and not rig.t._quiet_blocks("conversation", now, all_chat=True)
+    rig.t._quiet_by_user = True      # kullanıcının "bot sus" komutu tam sessizliktir
+    rig.t._team_quiet(now)
+    assert rig.t._quiet_blocks("question", now) and rig.t._quiet_blocks("conversation", now, all_chat=True)
+    assert not rig.t._quiet_blocks("question", now + 200)
+
+
+def test_unanswered_voice_does_not_swallow_the_next_one(rig, monkeypatch):
+    said, asked = iter(["shift shift bro", "who is still alive guys"]), []
+
+    async def answer(text, *a, **k):
+        asked.append((text, k["reply_mode"]))
+        return "" if "shift" in text else "two left"
+
+    async def speak(text):
+        pass
+    monkeypatch.setattr(rig.t, "_voice_reply", answer)
+    rig.bot.audio.transcribe_wav_bytes = lambda *a, **k: next(said)
+    rig.bot.audio.speak_text = speak
+    rig.cfg["reply_mode"] = "most"
+
+    async def run():
+        await rig.t._handle_team_voice(b"\0" * 32044, "game")
+        rig.clock[0] += 2
+        await rig.t._handle_team_voice(b"\0" * 32044, "game")
+    asyncio.run(run())
+    assert asked == [("shift shift bro", "most"), ("who is still alive guys", "most")]
+    assert rig.t.team_voice_status["game"]["last_reply"] == "two left" and not rig.t._team_voice_busy
+
+
+def test_character_lines_are_not_players():
+    from voice_listener import is_game_radio
+    for line in ("Let's call my brother.", "Throw in the flashback.", "Flashbang! I throw a flashbang.", "Let's go. Lay down smoke.",
+                 "Remember, this is Bandit Country. Poison moves. Throw fire.", "activated in the bulb."):
+        assert is_game_radio(line), line
+    for line in ("Fuck you, idiota.", "Come on, come on, let's go! Who is it?", "Nice flash, motherfucker. One round, one.",
+                 "Behind you, terobase. Behind you, hello.", "can someone smoke mid please", "let's go b this round guys"):
+        assert not is_game_radio(line), line

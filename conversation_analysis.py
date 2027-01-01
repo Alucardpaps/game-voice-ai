@@ -84,8 +84,19 @@ def _is_gibberish(t: str) -> bool:
     return checked > 0 and bad == checked
 
 
+_STT_HALLUCINATION_RE = re.compile(
+    r"(?:altyaz[ıi]\s*(?:m\.?k\.?|çeviri|yapan|by)|abone ol(?:may[ıi] unutmay[ıi]n)?|"
+    r"izledi[ğg]iniz i[çc]in te[şs]ekk[üu]rler|be[ğg]enmeyi unutmay[ıi]n|kanal[ıi]ma abone|"
+    r"thanks? for watching|please subscribe|like and subscribe|subtitles? by|amara\.org|"
+    r"субтитры\s+(?:сделал|создал|перевёл)|подписывайтесь на канал|спасибо за просмотр|продолжение следует)",
+    re.I,
+)
+
+
 def is_stt_hallucination(text: str) -> bool:
-    """Ses tanıma gürültü tekrarı ('kav kav kav ... kavurma', 'biga biga biga biga')."""
+    """Ses tanıma gürültü tekrarı ('kav kav kav ... kavurma') ve bilinen altyazı halüsinasyonları."""
+    if _STT_HALLUCINATION_RE.search(text or ""):
+        return True
     words = re.findall(r"[\wçğıöşüа-яё]+", (text or "").lower())
     if len(words) < 3:
         return False
@@ -130,7 +141,11 @@ _INSULT_RE = re.compile(r"\b(?:(?:salak|aptal|mal|noob|nub|cop|ezik|gerizekali|r
 _PRAISE_RE = re.compile(r"\b(?:(?:super|kral|efsane|harika|mukemmel|muhtesem|adam)s[iu]n(?:[iu]z)?|efsane|cok iyi(?:sin|siniz|ydi|ydin)|"
                         r"iyi oyna(?:din(?:iz)?|dik|diniz)|eller?ine saglik)\b")
 _THANKS_RE = re.compile(r"\b(?:tsk(?:ler)?|tesekkur(?:ler| ederim| ederiz)?|sag ol(?:un|asin)?|saol(?:un|asin)?|eyw|eyv)\b")
-_GG_RE = re.compile(r"(?:gg ?wp|wp ?gg|gg)(?: (?:all|guys|boys|team|beyler|kanka|herkese|arkadaslar|millet))?[ !.]*")
+_GG_RE = re.compile(r"(?:gg ?wp|wp ?gg|gg)(?: (?:all|everyone|everybody|folks|guys|boys|team|chat|beyler|kanka|herkese|arkadaslar|millet|cumleten))?[ !.]*")
+_LONG_GREETING_RE = re.compile(
+    r"^(?:selam\w*|merhaba|slm|sa\b|what'?s up|hey\b|hi\b|hello\b|всем привет|привет\w*|здарова\w*)\b"
+    r".*\b(?:iyi oyunlar|good luck|have fun|let'?s win|let'?s go|gl ?hf|хорошей игры|тащим)\b"
+)
 _PLACE = (r"(?:rampa|tunel(?:ler)?|mid|orta|kapi|palas|palace|banana|muz|pencere|merdiven|uzun|kisa|long|short|site|apartman|konektor|"
           r"connector|spawn|cukur|kopru|balkon|cati|garaj|koridor|heaven|hell|pit|jungle)")
 _CALLOUT_RE = re.compile(
@@ -159,18 +174,20 @@ FLAME = ("noob", "noobs", "nub", "trash", "kolsuz", "çöp", "cop", "salak", "ap
          "дебил", "идиот", "лох", "нахуй", "сука", "пидор", "хуй", "даун", "долбоеб", "чмо", "ебать",
          "еблан", "ебан", "ебаные", "ебаный", "пиздец", "пизда", "уебок", "мразь", "тварь", "хуйня",
          "bot", "hileci", "hile", "wallhack", "wh", "elin yok", "aim yok", "нуб", "рак", "бот", "изи")
-TACTICAL = ("rush", "rushing", "push", "rotate", "outside", "lobby", "every round", "ramp", "rampa", "mid", "short", "long",
-            "site", "flash", "smoke", "molly", "molotov", "plant", "planting", "defuse", "defusing", "save", "saving",
-            "eco", "force", "pistol", "bekle", "çikma", "cikma", "gelin", "geliyorlar", "geliyor", "temiz", "boş", "bos",
+TACTICAL = ("rush", "rushing", "rotate", "outside", "lobby", "every round", "ramp", "rampa", "mid", "short", "long",
+            "site", "flash", "smoke", "molly", "molotov", "plant", "planting", "defuse", "defusing", "saving",
+            "eco", "force", "pistol", "bekle", "çikma", "cikma", "gelin",
             "aps", "apps", "apartments", "apartman", "palace", "palas", "banana", "banan", "con", "connector", "jungle",
             "stairs", "merdiven", "window", "pencere", "cat", "catwalk", "xbox", "doors", "kapi", "tunnels", "tunel", "tuns",
-            "upper", "lower", "pit", "car", "goose", "heaven", "hell", "hut", "squeaky", "secret", "vent", "vents",
-            "main", "garage", "yard", "boiler", "arch", "library", "kutuphane", "church", "kilise", "dark", "coffins",
-            "moto", "ruins", "sandbags", "donut", "cave", "temple", "elbow", "canal", "monster", "bathrooms", "bank",
-            "truck", "ivy", "alley", "spawn", "t spawn", "ct spawn", "spot", "spwot", "lit", "dink", "dinked", "low", "hp",
-            "afk", "flank", "lurk", "split", "exec", "execute", "default", "e afara", "afara",
+            "upper", "lower", "pit", "goose", "heaven", "hell", "hut", "squeaky", "secret", "vent", "vents",
+            "garage", "yard", "boiler", "arch", "library", "kutuphane", "church", "kilise", "coffins",
+            "moto", "ruins", "sandbags", "donut", "temple", "elbow", "canal", "monster", "bathrooms", "bank",
+            "truck", "ivy", "alley", "spawn", "t spawn", "ct spawn", "spwot", "lit", "dink", "dinked", "hp",
+            "afk", "flank", "lurk", "split", "exec", "execute", "e afara", "afara",
             "раши", "раш", "бомба", "ротейт", "мид", "лонг", "шорт", "банан", "апсы", "апс", "ковры", "палас",
             "коннектор", "окно", "яма", "спавн", "афк", "лоу", "сейв", "эко", "форс", "дефуз", "пуш", "флеш", "смок", "молик")
+# Genel sohbet cümlelerinde de sık geçen kelimeler: yalnızca kısa callout (<=5 kelime) ya da sayı/konumla taktik sayılır
+_SOFT_TACTICAL = ("low", "car", "main", "dark", "cave", "spot", "default", "save", "push", "temiz", "boş", "bos", "geliyor", "geliyorlar")
 GREETING = ("gg", "ggwp", "gg wp", "glhf", "gl hf", "gl", "hf", "selam", "slm", "sa", "merhaba", "mrb", "hello", "hi", "hey", "привет", "здарова")
 QUESTION = ("ne", "neden", "niye", "kim", "nasil", "kaç", "kac", "hangi", "mi", "mı", "mu", "mü", "var mi",
             "what", "why", "who", "how", "which", "when", "anyone", "can you", "should we", "do we",
@@ -221,9 +238,9 @@ def analyze_message(text: str) -> dict:
         intent, reaction = "thanks", "positive"
     elif _has(t, FLAME) or _INSULT_RE.search(f):
         intent, reaction = "frustration", "negative"
-    elif _has(t, TACTICAL) or _CALLOUT_NUM_RE.search(t) or _is_callout(f):
+    elif _has(t, TACTICAL) or _CALLOUT_NUM_RE.search(t) or _is_callout(f) or (_has(t, _SOFT_TACTICAL) and (len(t.split()) <= 5 or bool(re.search(r"\d", t)))):
         intent = "tactical_info"
-    elif _has(t, GREETING) and len(t.split()) <= 4:
+    elif (_has(t, GREETING) and len(t.split()) <= 4) or (_LONG_GREETING_RE.search(f) and len(t.split()) <= 10):
         intent, reaction = "greeting", "positive"
     elif _is_gibberish(t):
         intent = "noise"
@@ -234,6 +251,10 @@ def analyze_message(text: str) -> dict:
     sit = situation(text) if intent != "quiet_request" else ""
     if sit == "insult":
         intent, reaction = "frustration", "negative"
+    elif sit == "apology" and intent == "frustration":
+        intent, reaction = "conversation", "neutral"
+    elif sit == "bot_talk" and intent == "frustration" and not _has(re.sub(r"\b(?:bot|бот)\w*", " ", t), FLAME):
+        intent, reaction = "question", "neutral"
     elif always_answer(sit) and intent in ("tactical_info", "info_request", "help_request", "noise", "question"):
         intent = "conversation"
     return {"intent": intent, "reaction": reaction, "situation": sit,

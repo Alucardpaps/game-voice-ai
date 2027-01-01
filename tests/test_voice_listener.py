@@ -146,7 +146,8 @@ def test_discord_source_is_labelled(monkeypatch):
 
 def test_game_announcer_is_not_a_player():
     from voice_listener import is_game_radio
-    for t in ("Throwing a grenade.", "Throwing smoke, counter-terrorists win.", "Let's roll.", "Need backup!", "Go go go!"):
+    for t in ("Throwing a grenade.", "Throwing smoke, counter-terrorists win.", "Let's roll.", "Need backup!", "Go go go!",
+              "Let's call my brother."):   # üç ayrı maçta aynen duyuldu: karakter repliği
         assert is_game_radio(t), t
-    for t in ("Yeah, let's back.", "Let's call my brother.", "guys need backup on b they are three", "kanka cover me diyorum sana duymuyor musun"):
+    for t in ("Yeah, let's back.", "guys need backup on b they are three", "kanka cover me diyorum sana duymuyor musun"):
         assert not is_game_radio(t), t
