@@ -69,7 +69,10 @@ _WORDS: Dict[str, set] = {
     "en": set("the you are is was were why what where who how this that they he she we my your his her our not dont don't "
               "can't cant do does did have has had will would should could im i'm its it's youre you're with from about "
               "just because please stop playing speak know think want need get got going come here there guys someone "
-              "everyone nobody never always when which and but for of to in on can me them him then been really like seriously honestly too much".split()),
+              "everyone nobody never always when which and but for of to in on can me them him then been really like seriously honestly too much "
+              "i no yes need sorry behind watch cover bomb last down money thanks thank hello wait buy left right back dead "
+              "enemy enemies help follow again their they're we're he's she's there's what's that's didn't doesn't isn't won't "
+              "same time next round game play good bad hear see look coming leave let let's more only still after before".split()),
     "de": set("ich du er wir ihr sie ist bin bist sind nicht kein keine der die das den dem ein eine einen und oder aber "
               "was warum wie wo wer mit von auf für fur bitte danke ja nein jetzt hier mein dein komm geh mach macht "
               "habe hast hat wird kann kannst spielt spielen scheiße scheisse alter digga leute noch schon auch gut".split()),
@@ -162,7 +165,9 @@ def detect(text: str) -> Optional[str]:
     # Yazılanın kayda değer kısmı o dile ait olmalı ve ikinci dilden açıkça önde olmalı
     if top < 1.5 or top - second < 0.9:
         # çok kısa mesajda tek ama tartışmasız kelime yeterli: "naber", "privet", "hola amigo"
-        if not (top >= 1 and second == 0 and len(words) <= 2 and best != "en"):
+        # İngilizce callout'lar Türkçe cümlede de geçer: en az iki kelime ve cümlenin yarısı İngilizce olmalı
+        lone_en = best == "en" and len(t.split()) >= 2 and len(words) <= 3 and top / len(words) >= 0.5
+        if not (top >= 1 and second == 0 and (lone_en if best == "en" else len(words) <= 2)):
             return None
     if top / len(words) < 0.25:
         return None

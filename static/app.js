@@ -207,7 +207,7 @@ function renderItem(item) {
         b.appendChild(document.createTextNode(item.bot || ""));
         frag.appendChild(wrap);
     } else {
-        const idx = item.source === "text" ? pending.indexOf(user) : -1;
+        const idx = ["text", "command"].includes(item.source) ? pending.indexOf(user) : -1;
         if (idx >= 0) pending.splice(idx, 1); // zaten ekranda
         else if (user) {
             const tags = { team: "🎮 oyun", discord: "🎧 Discord", allchat: "💬 rakip/all", teamchat: "💬 takım", command: "🎙️ komut" };
@@ -368,8 +368,14 @@ function bindUi() {
             loadPeople();
         } catch (err) { toast("Eklenemedi"); }
     });
+    $("btn-history-open").addEventListener("click", async () => {
+        try {
+            const r = await post("/api/conversations/open", {});
+            toast(r.ok ? "Konuşma geçmişi açıldı" : `Dosya: ${r.path}`);
+        } catch (e) { toast("Açılamadı"); }
+    });
     $("btn-people-clear").addEventListener("click", async () => {
-        if (!confirm("Tüm tanıdık oyuncular hafızadan silinsin mi?")) return;
+        if (!confirm("Tüm tanıdıklar ve bütün konuşma geçmişi kalıcı olarak silinsin mi?")) return;
         try {
             await post("/api/people/forget", { name: "" });
             toast("Tüm tanıdıklar silindi");
@@ -438,7 +444,16 @@ function bindUi() {
 
     $("persona-select").addEventListener("change", (e) => {
         const label = e.target.selectedOptions[0].textContent;
+        syncPersonaBadge(e.target.value, label);
         saveCfg({ selected_persona: e.target.value }, `Cevap tarzı: ${label}`).then(loadTones);
+    });
+    document.querySelectorAll(".starter-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const p = btn.dataset.prompt || "";
+            if (!p) return;
+            $("chat-input").value = p;
+            $("chat-form").requestSubmit();
+        });
     });
     $("lang-select").addEventListener("change", async (e) => {
         try { await post("/api/language/set", { language: e.target.value }); } catch (err) { toast("Dil değiştirilemedi"); }
@@ -475,7 +490,22 @@ function bindUi() {
 
     // Ayarlar
     const modal = $("settings-modal");
-    $("btn-open-settings").addEventListener("click", () => modal.classList.remove("hidden"));
+    $("btn-open-settings").addEventListener("click", async () => {
+        // Form her açılışta güncel ayarla dolar: sesli komut, çark ya da otomatik kurulumun değiştirdiği ayarı Kaydet geri almasın
+        await loadConfig();
+        await loadDevices();
+        modal.classList.remove("hidden");
+    });
+    document.querySelectorAll("[data-clear-key]").forEach((b) => b.addEventListener("click", async () => {
+        const name = b.dataset.clearKey === "xai_api_key" ? "xAI / Grok" : "Gemini";
+        if (!confirm(`Kayıtlı ${name} anahtarı bu bilgisayardan silinsin mi?`)) return;
+        try {
+            await post("/api/config", { clear_keys: [b.dataset.clearKey] });
+            await loadConfig();
+            toast(`${name} anahtarı silindi`);
+        } catch (e) { toast("Anahtar silinemedi"); }
+    }));
+    watchModals();
     $("btn-close-settings").addEventListener("click", () => modal.classList.add("hidden"));
     modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
     document.addEventListener("keydown", (e) => {
@@ -502,6 +532,25 @@ function bindUi() {
 }
 
 // ---------------------------------------------------------------- ayarlar
+// Açılan pencere odağı alır, arkadaki panel klavyeyle gezilemez; kapanınca odak eski yerine döner
+function watchModals() {
+    const app = document.querySelector(".app");
+    let back = null;
+    const sync = () => {
+        const open = [...document.querySelectorAll(".modal:not(.hidden)")].pop();
+        if (open) {
+            if (!app.inert) back = document.activeElement;
+            app.inert = true;
+            if (!open.contains(document.activeElement)) (open.querySelector("button, input, select, iframe") || open).focus();
+        } else if (app.inert) {
+            app.inert = false;
+            if (back && back.isConnected) back.focus();
+            back = null;
+        }
+    };
+    document.querySelectorAll(".modal").forEach((m) => new MutationObserver(sync).observe(m, { attributes: true, attributeFilter: ["class"] }));
+}
+
 async function loadConfig() {
     try {
         cfg = await api("/api/config");
@@ -522,6 +571,7 @@ async function loadConfig() {
     }
     setProvider(cfg.ai_provider_active || cfg.ai_provider || "offline");
     $("persona-select").value = cfg.selected_persona || "argo";
+    syncPersonaBadge(cfg.selected_persona || "argo");
     $("lang-select").value = cfg.ai_language || "tr";
     $("toggle-auto-switch").checked = cfg.auto_switch_game !== false;
     setChecked("toggle-voice-playback", cfg.voice_playback_enabled !== false);
@@ -529,9 +579,19 @@ async function loadConfig() {
     setChecked("toggle-team-voice", !!cfg.team_voice_listen);
     setChecked("toggle-discord-voice", !!cfg.team_voice_discord);
 
-    if (cfg.xai_api_key_masked) $("setting-xai-key").placeholder = `Kayıtlı: ${cfg.xai_api_key_masked}`;
-    if (cfg.gemini_api_key_masked) $("setting-api-key").placeholder = `Kayıtlı: ${cfg.gemini_api_key_masked}`;
-    const set = (id, v) => { if (v !== undefined && v !== null && $(id)) $(id).value = String(v); };
+    for (const [id, key, empty] of [["setting-xai-key", "xai_api_key", "xai-..."], ["setting-api-key", "gemini_api_key", "AIzaSy... veya AQ..."]]) {
+        const masked = cfg[`${key}_masked`];
+        $(id).placeholder = masked ? `Kayıtlı: ${masked}` : empty;
+        document.querySelector(`[data-clear-key="${key}"]`).classList.toggle("hidden", !masked);
+    }
+    const set = (id, v) => {
+        const node = $(id);
+        if (v === undefined || v === null || !node) return;
+        v = String(v);
+        // Kayıtlı değer listede yoksa ekle (yoksa Kaydet o ayarı boşaltırdı)
+        if (node.tagName === "SELECT" && v && ![...node.options].some((o) => o.value === v)) node.appendChild(new Option(v, v));
+        node.value = v;
+    };
     set("setting-ai-provider", cfg.ai_provider || "auto");
     set("setting-local-url", cfg.local_ai_url || "http://127.0.0.1:11434/v1");
     set("setting-local-fallback", cfg.local_ai_fallback ? "true" : "false");
@@ -539,6 +599,7 @@ async function loadConfig() {
     set("setting-local-keep-alive", cfg.local_ai_keep_alive || 10);
     set("setting-output-mode", cfg.output_mode || "smart");
     set("setting-xai-model", cfg.xai_model || "grok-4.6");
+    set("setting-local-model", cfg.local_ai_model || "");
     loadLocalModels(cfg.local_ai_model || "");
     set("setting-custom-prompt", cfg.custom_persona_prompt || "");
     set("setting-player-name", cfg.player_name || "");
@@ -546,10 +607,6 @@ async function loadConfig() {
     set("setting-identity-words", cfg.identity_words ?? "kanka, reis");
     set("setting-identity-about", cfg.identity_about || "");
     set("setting-identity-avoid", cfg.identity_avoid || "");
-    // Kayıtlı ses kısaltılmış listede yoksa ekle (yoksa Kaydet'te ses ayarı boşalırdı)
-    if (cfg.tts_voice && !$("setting-voice").querySelector(`option[value="${CSS.escape(cfg.tts_voice)}"]`)) {
-        $("setting-voice").appendChild(new Option(cfg.tts_voice, cfg.tts_voice));
-    }
     set("setting-voice", cfg.tts_voice);
     set("setting-tts-engine", cfg.tts_engine || "fast");
     set("setting-stt-engine", cfg.stt_engine || "local");
@@ -562,11 +619,7 @@ async function loadConfig() {
     set("setting-listen-mode", cfg.listen_mode);
     set("setting-chat-key", cfg.game_chat_key);
     set("setting-type-hotkey", cfg.type_hotkey);
-    const wheelVal = (cfg.action_wheel_hotkey || "f2").toLowerCase();
-    if (wheelVal && $("setting-wheel-hotkey") && !$("setting-wheel-hotkey").querySelector(`option[value="${CSS.escape(wheelVal)}"]`)) {
-        $("setting-wheel-hotkey").appendChild(new Option(wheelVal.toUpperCase(), wheelVal));
-    }
-    set("setting-wheel-hotkey", wheelVal);
+    set("setting-wheel-hotkey", (cfg.action_wheel_hotkey || "f2").toLowerCase());
     set("setting-game-ptt-key", cfg.game_ptt_key);
     set("setting-auto-mic", cfg.auto_mic_enabled !== false);
     set("setting-mirror-headset", cfg.mirror_to_headset !== false);
@@ -700,6 +753,44 @@ async function saveSettings() {
 }
 
 // ---------------------------------------------------------------- temalar (kimlik, karakterler, memeler)
+const QUICK_PERSONAS = [
+    ["grok", "💀 Sert"],
+    ["argo", "😎 Argo"],
+    ["egirl", "🎀 E-Girl"],
+    ["hamambocegi", "🪳 Böcek"],
+    ["darth_vader", "😈 Vader"],
+    ["yoda", "🧙 Yoda"],
+    ["tryhard", "🏆 IGL"],
+];
+
+function syncPersonaBadge(pid, label) {
+    const sel = $("persona-select");
+    const opt = sel && sel.querySelector(`option[value="${CSS.escape(pid || "")}"]`);
+    const txt = label || (opt ? opt.textContent : pid || "—");
+    if ($("header-persona")) $("header-persona").textContent = txt;
+    const row = $("quick-personas");
+    if (row) row.querySelectorAll(".qchip").forEach((b) => b.classList.toggle("on", b.dataset.pid === pid));
+}
+
+function renderQuickPersonas() {
+    const row = $("quick-personas");
+    if (!row) return;
+    row.innerHTML = "";
+    const cur = $("persona-select")?.value || "argo";
+    QUICK_PERSONAS.forEach(([pid, lbl]) => {
+        const b = el("button", "qchip" + (cur === pid ? " on" : ""), lbl);
+        b.type = "button";
+        b.dataset.pid = pid;
+        b.addEventListener("click", () => {
+            const sel = $("persona-select");
+            if (!sel || !sel.querySelector(`option[value="${CSS.escape(pid)}"]`)) return;
+            sel.value = pid;
+            sel.dispatchEvent(new Event("change"));
+        });
+        row.appendChild(b);
+    });
+}
+
 async function loadPersonas() {
     let d;
     try { d = await api("/api/personas"); } catch (e) { return; }
@@ -716,6 +807,8 @@ async function loadPersonas() {
         sel.appendChild(og);
     });
     if (prev && sel.querySelector(`option[value="${CSS.escape(prev)}"]`)) sel.value = prev;
+    renderQuickPersonas();
+    syncPersonaBadge(sel.value);
 }
 
 // ---------------------------------------------------------------- internet memeleri
@@ -943,6 +1036,7 @@ function renderHistoryModal() {
     }
 
     const maps = Object.entries(d.by_map || {}).sort((a, b) => (b[1].matches || 0) - (a[1].matches || 0));
+    if (activeMapFilter && !maps.some(([name]) => name === activeMapFilter)) activeMapFilter = "";   // o haritanın son maçı silindi
     if (maps.length) {
         const mc = el("div", "map-chips");
         const allBtn = el("button", `map-chip${!activeMapFilter ? " on" : ""}`, `Tümü (${d.total})`);
@@ -1009,7 +1103,14 @@ function renderHistoryModal() {
             if (m.joined_late) metaParts.push("Maça sonradan girildi");
             if (metaParts.length) det.appendChild(el("div", "", metaParts.join(" · ")));
             item.appendChild(det);
-            top.addEventListener("click", () => det.classList.toggle("hidden"));
+            const flip = () => top.setAttribute("aria-expanded", String(!det.classList.toggle("hidden")));
+            top.tabIndex = 0;
+            top.setAttribute("role", "group");
+            top.setAttribute("aria-expanded", "false");
+            top.addEventListener("click", flip);
+            top.addEventListener("keydown", (e) => {
+                if (e.target === top && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); flip(); }
+            });
         }
         list.appendChild(item);
     });
@@ -1025,6 +1126,24 @@ async function loadPeople() {
         $("people-learning").textContent = L.lines
             ? `${L.lines} konuşma kayıtlı${best.length ? ` · en çok tutan: ${best.join(", ")}` : ""}` : "";
     } catch (e) {}
+}
+
+async function toggleHistory(row, name) {
+    const next = row.nextElementSibling;
+    if (next && next.classList.contains("history")) { next.remove(); return; }
+    let d;
+    try { d = await api(`/api/people/history?name=${encodeURIComponent(name)}`); } catch (e) { toast("Geçmiş okunamadı"); return; }
+    const box = el("div", "history");
+    if (d.notes.length) box.appendChild(el("div", "notes", `🧠 ${d.notes.join(" · ")}`));
+    let day = "";
+    d.lines.forEach((l) => {
+        const head = `${l.time.slice(0, 10)}${l.map ? ` · ${l.map}` : ""}`;
+        if (head !== day) { box.appendChild(el("div", "day", head)); day = head; }
+        box.appendChild(el("div", l.me ? "line me" : "line", `${l.time.slice(11)}  ${l.me ? "Bot" : d.name}: ${l.text}`));
+    });
+    if (!d.lines.length) box.appendChild(el("div", "muted", "Kayıtlı konuşma yok."));
+    row.after(box);
+    box.scrollTop = box.scrollHeight;
 }
 
 function renderPeople(list) {
@@ -1044,11 +1163,16 @@ function renderPeople(list) {
         });
         const info = el("div", "say stage-" + p.stage, `${p.name} · ${p.matches} maç${p.team_matches ? ` (${p.team_matches} beraber)` : ""} · ${p.stage_label}${p.last ? " — " + p.last : ""}`);
         info.title = `Son görülme: ${p.last_seen}${p.maps && p.maps.length ? " · " + p.maps.join(", ") : ""}`;
+        info.setAttribute("role", "button");
+        info.tabIndex = 0;
+        info.addEventListener("click", () => toggleHistory(row, p.name));
+        info.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleHistory(row, p.name); } });
         const del = el("button", "del", "×");
         del.type = "button";
-        del.title = "Unut";
+        del.title = "Unut (konuşmaları da silinir)";
         del.setAttribute("aria-label", `Unut: ${p.name}`);
         del.addEventListener("click", async () => {
+            if (!confirm(`${p.name} ve onunla bütün konuşmalar silinsin mi?`)) return;
             try { await post("/api/people/forget", { name: p.name }); loadPeople(); } catch (e) { toast("Silinemedi"); }
         });
         row.append(star, info, del);
@@ -1084,15 +1208,64 @@ async function loadPhrases() {
 }
 
 // ---------------------------------------------------------------- oyun
+const QUICK_GAMES = [
+    ["cs2", "🔫 CS2"],
+    ["lol", "🐉 LoL"],
+    ["dota2", "🛡️ Dota 2"],
+    ["fortnite", "🏗️ Fortnite"],
+    ["poe2", "⚔️ PoE2"],
+    ["valorant", "🎯 Valo"],
+];
+const GENRE_LABELS = {
+    tactical_fps: "Taktik FPS", moba: "MOBA", battle_royale: "Battle Royale",
+    hero_shooter: "Hero Shooter", arpg: "ARPG", extraction: "Extraction",
+    sports: "Spor", action_rpg: "Action RPG", rpg: "RPG", survival: "Survival",
+    coop_horror: "Co-op Korku", coop: "Co-op", sandbox: "Sandbox",
+    mmorpg: "MMORPG", moba_shooter: "MOBA Shooter", voice: "Ses Kanalı",
+};
+
+function renderQuickGames(activeId) {
+    const row = $("quick-games");
+    if (!row) return;
+    row.innerHTML = "";
+    QUICK_GAMES.forEach(([gid, lbl]) => {
+        const b = el("button", "qchip" + (activeId === gid ? " on" : ""), lbl);
+        b.type = "button";
+        b.dataset.gid = gid;
+        b.addEventListener("click", () => {
+            post("/api/games/select", { id: gid }).catch(() => toast("Oyun seçilemedi"));
+        });
+        row.appendChild(b);
+    });
+}
+
 async function loadGames() {
     try {
         const d = await api("/api/games");
         const s = $("game-select");
         s.innerHTML = "";
-        (d.games || []).forEach((g) => {
-            const tag = g.running ? " · çalışıyor" : (g.installed ? " · PC'de" : "");
-            s.appendChild(new Option(`${g.icon || "🎮"} ${g.name}${tag}`, g.id));
+        const games = d.games || [];
+        const buckets = {
+            "🟢 Çalışan / PC'de": [],
+            "⭐ Popüler Oyunlar": [],
+            "🎮 Diğer Oyunlar": [],
+        };
+        games.forEach((g) => {
+            if (g.running || g.installed) buckets["🟢 Çalışan / PC'de"].push(g);
+            else if (g.popular) buckets["⭐ Popüler Oyunlar"].push(g);
+            else buckets["🎮 Diğer Oyunlar"].push(g);
         });
+        Object.entries(buckets).forEach(([grp, items]) => {
+            if (!items.length) return;
+            const og = document.createElement("optgroup");
+            og.label = grp;
+            items.forEach((g) => {
+                const tag = g.running ? " · çalışıyor" : (g.installed ? " · PC'de" : "");
+                og.appendChild(new Option(`${g.icon || "🎮"} ${g.name}${tag}`, g.id));
+            });
+            s.appendChild(og);
+        });
+        renderQuickGames(d.active?.id || "");
         if (d.active) applyGame(d.active);
     } catch (e) { /* sunucu yoksa boş */ }
 }
@@ -1100,6 +1273,13 @@ function applyGame(g) {
     if ($("game-select").querySelector(`option[value="${CSS.escape(g.id)}"]`)) $("game-select").value = g.id;
     $("cs2-info-card").classList.toggle("hidden", !g.supports_gsi);
     $("sb-game-name").textContent = g.name || "";
+    if ($("header-game")) $("header-game").textContent = `${g.icon || "🎮"} ${g.name || "Oyun"}`;
+    const badge = $("game-mode-badge");
+    if (badge) {
+        badge.textContent = g.supports_gsi ? "GSI Canlı" : (g.companion ? "🎧 Yoldaş" : (GENRE_LABELS[g.genre] || ""));
+    }
+    const qg = $("quick-games");
+    if (qg) qg.querySelectorAll(".qchip").forEach((b) => b.classList.toggle("on", b.dataset.gid === g.id));
 }
 
 async function loadSoundboard() {

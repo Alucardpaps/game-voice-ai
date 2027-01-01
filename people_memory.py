@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import attitude
+import player_names
 from conversation_log import log as convo_log
 
 MAX_PEOPLE = 500
@@ -25,8 +26,32 @@ AUTO_FRIEND_MATCHES = 3   # aynı takımda bu kadar farklı maç = otomatik ekip
 _lock = threading.RLock()
 
 
-def _k(name: str) -> str:
-    return " ".join((name or "").strip().lower().split())
+def _ago(t: float, lang: str) -> str:
+    days = max(0, int((time.time() - t) // 86400))
+    if lang == "tr":
+        return "bugün önceki maçta" if days == 0 else f"{days} gün önce"
+    if lang == "ru":
+        return "сегодня, в прошлом матче," if days == 0 else f"{days} дн. назад"
+    return "earlier today" if days == 0 else f"{days} day(s) ago"
+
+
+_k = player_names.key   # sohbetteki ad ile oyun verisindeki ad aynı kişiye gitsin
+
+
+def _merge(a: Dict[str, Any], b: Dict[str, Any]) -> Dict[str, Any]:
+    """Farklı yazım yüzünden ikiye bölünmüş aynı kişi: sayaçlar toplanır, sözler birleşir, yeni olan kayıt esas alınır."""
+    new, old = (a, b) if a.get("last_seen", 0) >= b.get("last_seen", 0) else (b, a)
+    out = {**old, **new}
+    out["first_seen"] = min(a.get("first_seen", 0), b.get("first_seen", 0))
+    for f in ("matches", "team", "enemy"):
+        out[f] = a.get(f, 0) + b.get(f, 0)
+    for f in ("maps", "team_matches"):
+        out[f] = list(dict.fromkeys(old.get(f, []) + new.get(f, [])))[-20:]
+    out["lines"] = sorted(old.get("lines", []) + new.get("lines", []), key=lambda ln: ln.get("t", 0))[-MAX_LINES:]
+    out["notes"] = (old.get("notes", []) + new.get("notes", []))[-12:]
+    if new.get("friend") is None:
+        out["friend"] = old.get("friend")
+    return out
 
 
 class PeopleMemory:
@@ -37,7 +62,8 @@ class PeopleMemory:
         self._last_save = 0.0
         self.match_id = f"@{int(time.time())}"   # harita bilinene kadar: bu oturum bir maç sayılır
         self.match_map = ""
-        self.match_convo: Deque[Tuple[str, str]] = deque(maxlen=12)   # bu maçtaki konuşma akışı
+        self.match_convo: Deque[Tuple[str, str, str]] = deque(maxlen=12)   # bu maçtaki konuşma akışı (kim, ne, kanal)
+        self._forgotten: set = set()   # unutulup henüz yeniden konuşmamış kişiler: yoldaki cevap onları geri getirmesin
 
     # ---- depolama
     def path(self) -> Path:
@@ -48,12 +74,29 @@ class PeopleMemory:
 
     def _load(self) -> Dict[str, Dict[str, Any]]:
         if self._data is None:
+            data: Dict[str, Dict[str, Any]] = {}
             try:
-                self._data = json.loads(self.path().read_text(encoding="utf-8"))
-                if not isinstance(self._data, dict):
-                    self._data = {}
-            except Exception:
-                self._data = {}
+                raw = self.path().read_bytes()
+            except OSError:
+                raw = b""
+            if raw.strip():
+                try:
+                    found = json.loads(raw.decode("utf-8-sig"))
+                    if not isinstance(found, dict):
+                        raise ValueError("kişi listesi değil")
+                    for key, p in found.items():
+                        if isinstance(p, dict):
+                            k = _k(p.get("name") or key)
+                            data[k] = _merge(data[k], p) if k in data else p
+                except ValueError as e:
+                    # Üzerine boş liste yazılmadan önce bozuk dosyanın kopyası kalsın
+                    bad = self.path().with_name(f"people.bozuk-{time.strftime('%Y%m%d-%H%M%S')}.json")
+                    print(f"[!] people.json okunamadı ({e}); kopyası: {bad.name}")
+                    try:
+                        bad.write_bytes(raw)
+                    except OSError:
+                        pass
+            self._data = data
             self._backfill_mood(self._data)
         return self._data
 
@@ -77,7 +120,8 @@ class PeopleMemory:
                 return
             data = self._load()
             if len(data) > MAX_PEOPLE:  # en eski görülenleri at
-                keep = sorted(data.items(), key=lambda kv: kv[1].get("last_seen", 0), reverse=True)[:MAX_PEOPLE]
+                # elle eklenen ekip arkadaşı hiç görülmemiş olsa da atılmaz
+                keep = sorted(data.items(), key=lambda kv: (kv[1].get("friend") is True, kv[1].get("last_seen", 0)), reverse=True)[:MAX_PEOPLE]
                 self._data = data = dict(keep)
             tmp = self.path().with_suffix(".tmp")
             tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -134,6 +178,7 @@ class PeopleMemory:
     def note_voice(self, label: str, text: str, intent: str, lang: str = "") -> None:
         """Sesli söz: oyun konuşanın adını vermediği için kanal tek bir "kişi" sayılır."""
         with _lock:
+            self._forgotten.discard(_k(label))
             p = self._person(label)
             p["voice"] = True
             p["last_seen"] = time.time()
@@ -148,6 +193,7 @@ class PeopleMemory:
         if not name or not text:
             return {"known": False, "first_in_match": False}
         with _lock:
+            self._forgotten.discard(_k(name))
             p = self._person(name)
             known = p.get("matches", 0) >= 1 and p.get("last_match") != self.match_id
             first = p.get("last_match") != self.match_id
@@ -165,7 +211,7 @@ class PeopleMemory:
             p["name"] = name.strip()
             p["lines"] = (p["lines"] + [{"who": "them", "text": text[:200], "map": self.match_map, "m": self.match_id,
                                           "ch": channel, "t": int(time.time())}])[-MAX_LINES:]
-            self.match_convo.append((name.strip(), text[:200]))
+            self.match_convo.append((name.strip(), text[:200], channel))
             if intent:
                 before = attitude.stage_of(p, self._friend_of(p))
                 ev = attitude.event_for(text, intent, channel=channel, mentioned=mentioned)
@@ -180,6 +226,11 @@ class PeopleMemory:
         return {"known": known, "first_in_match": first}
 
     # ---- ekip arkadaşları
+    def note_heard(self, label: str, text: str, channel: str = "team") -> None:
+        """Duyulan (yazılmamış) söz: yalnızca bu maçın akışına girer."""
+        with _lock:
+            self.match_convo.append((label, text[:200], channel))
+
     def _mark_teammate(self, p: Dict[str, Any]) -> bool:
         tm = p.setdefault("team_matches", [])
         if not self.match_id or self.match_id in tm:
@@ -228,29 +279,97 @@ class PeopleMemory:
         with _lock:
             return [p["name"] for p in self._load().values() if self._friend_of(p)]
 
-    def note_reply(self, name: str, reply: str) -> None:
+    def note_reply(self, name: str, reply: str, channel: str = "") -> None:
         if not name or not reply:
             return
         with _lock:
+            if _k(name) in self._forgotten:
+                return   # cevap hazırlanırken kişi unutuldu
             p = self._person(name)
             p["lines"] = (p["lines"] + [{"who": "me", "text": reply[:200], "map": self.match_map, "m": self.match_id,
-                                          "ch": "", "t": int(time.time())}])[-MAX_LINES:]
-            self.match_convo.append(("ben", reply[:200]))
+                                          "ch": channel, "t": int(time.time())}])[-MAX_LINES:]
+            self.match_convo.append(("ben", reply[:200], channel))
             from ai_brain import angle_for
             convo_log.said(name, reply, angle_for(reply), map=self.match_map, match=self.match_id,
                            stage=attitude.stage_of(p, self._friend_of(p)))
             self._dirty = True
         self.save()
 
+    # ---- kalıcı hafıza
+    def unread_lines(self, at_least: int, limit: int) -> List[Tuple[str, List[str], int]]:
+        """Not çıkarılmamış yeni sözü olan kişiler: (ad, sözler, son sözün zamanı). Ses kanalı kişi değildir, atlanır."""
+        with _lock:
+            todo = [(p["name"], int(p.get("notes_upto", 0))) for p in
+                    sorted(self._load().values(), key=lambda p: -p.get("last_seen", 0)) if not p.get("voice")]
+        out = []
+        said = convo_log.by_person() if todo else {}
+        for name, upto in todo:
+            rows = [r for r in said.get(_k(name), []) if r.get("t", 0) > upto and len(r["text"].split()) >= 2]
+            if len(rows) >= at_least:
+                out.append((name, [r["text"] for r in rows], max(r["t"] for r in rows)))
+            if len(out) >= limit:
+                break
+        return out
+
+    def add_notes(self, name: str, found: List[Dict[str, str]], upto: int) -> int:
+        import person_notes
+        with _lock:
+            p = self._load().get(_k(name))
+            if not p or p.get("first_seen", 0) >= upto + 1:
+                return 0   # bu arada unutulmuş (belki yeniden tanışılmış): silinen sözden not çıkmaz
+            p["notes_upto"] = upto
+            n = person_notes.add(p, found)
+            self._dirty = True
+        self.save(force=True)
+        return n
+
+    def remembered(self, name: str, text: str, lang: str, about_us: bool = False, public: bool = False) -> str:
+        """Cevap istemine girecek hatıra: kişi notları + eski maçlarda aynı konuda söylenenler. Yoksa "".
+        public (genel sohbet): yalnızca zaten genel sohbette söylenmiş sözler; not ve takım içi söz girmez."""
+        import languages
+        lang = lang if lang in ("tr", "en", "ru") else "en"
+        with _lock:
+            p = dict(self._load().get(_k(name)) or {})
+        if not p:
+            return ""
+        parts = []
+        known = p.get("matches", 0) - 1
+        if about_us:
+            parts.append({"tr": f"daha önce {known} maçta karşılaştınız" if known > 0 else "bu kişiyle ilk kez karşılaşıyorsun",
+                          "en": f"you met in {known} earlier match(es)" if known > 0 else "you have never met before",
+                          "ru": f"вы встречались раньше, матчей: {known}" if known > 0 else "вы раньше не встречались"}[lang])
+        # bir günden eski notun yaşı da yazılır: "yarın taşınıyor" notu haftalar sonra yarın sanılmasın
+        notes = [n["text"] + (f" ({_ago(n['t'], lang)})" if time.time() - n.get("t", 0) > 86400 else "")
+                 for n in p.get("notes", []) if not languages.wrong_language(n["text"], lang)]
+        if public:
+            notes = []
+        parts += convo_log.rank(notes, text)[:2] if not about_us else notes[-2:]
+        ago = {"tr": "{d} o şunu demişti: \"{x}\"", "en": "{d} they said: \"{x}\"", "ru": "{d} он говорил: \"{x}\""}[lang]
+        for r in convo_log.recall(name, text, skip_match=self.match_id, recent=about_us, ch="all" if public else ""):
+            if not languages.wrong_language(r["text"], lang):
+                parts.append(ago.format(d=_ago(r["t"], lang), x=r["text"][:100]))
+        return "; ".join(parts[:4])
+
+    def history(self, name: str, limit: int = 300) -> Dict[str, Any]:
+        """Panel: bir kişiyle geçen bütün konuşma ve hakkında bildiklerimiz."""
+        rows = convo_log.with_person(name)
+        with _lock:
+            p = self._load().get(_k(name)) or {}
+        return {"name": p.get("name", name), "total": len(rows), "notes": [n["text"] for n in p.get("notes", [])],
+                "lines": [{"me": r.get("who") == "ben", "text": r["text"], "map": r.get("map", ""),
+                           "time": time.strftime("%Y-%m-%d %H:%M", time.localtime(r.get("t", 0)))} for r in rows[-limit:]]}
+
     # ---- bağlam
-    def history_pairs(self, name: str, n: int = 6) -> List[Tuple[str, str]]:
+    def history_pairs(self, name: str, n: int = 6, public: bool = False) -> List[Tuple[str, str]]:
         """Dalaşma istemi için (kim, metin) çiftleri — önceki maçlar dahil."""
         with _lock:
             p = self._load().get(_k(name)) or {}
-            return [(name if ln["who"] == "them" else "me", ln["text"]) for ln in p.get("lines", [])[-n:]]
+            return [(name if ln["who"] == "them" else "me", ln["text"])
+                    for ln in [x for x in p.get("lines", []) if not public or x.get("ch") == "all"][-n:]]
 
-    def context(self, name: str, lang: str = "tr", n: int = 4) -> str:
-        """AI'ye verilecek kısa bağlam: bu kişiyi tanıyor muyuz, önceki maçlarda ne konuşulmuş, bu maçta ne yazılmış."""
+    def context(self, name: str, lang: str = "tr", n: int = 4, public: bool = False) -> str:
+        """AI'ye verilecek kısa bağlam: bu kişiyi tanıyor muyuz, önceki maçlarda ne konuşulmuş, bu maçta ne yazılmış.
+        public (genel sohbet): takım sohbetinde ya da seste geçenler rakibe sızmasın diye yalnızca genel sohbet satırları."""
         with _lock:
             p = self._load().get(_k(name))
             convo = list(self.match_convo)[-6:]
@@ -261,8 +380,11 @@ class PeopleMemory:
                 lang, f"{p['name']} senin ekip arkadaşın, kankan: çok samimi, 'kanka' diye konuş, ona laf sokma."))
         if p and p.get("matches", 0) > 1:
             maps = ", ".join(m.replace("de_", "") for m in p.get("maps", [])[-3:])
-            old = [ln for ln in p.get("lines", []) if ln.get("m") != self.match_id]  # önceki maçlardaki satırlar
-            said = " | ".join(f"{'o' if ln['who'] == 'them' else 'sen'}: {ln['text']}" for ln in old[-n:])
+            import languages
+            # önceki maçlardaki satırlar; başka dildekiler girerse küçük model o dile kayıyor ya da aynen kopyalıyordu
+            old = [ln for ln in p.get("lines", []) if ln.get("m") != self.match_id and (not public or ln.get("ch") == "all") and not languages.wrong_language(ln["text"], lang)]
+            them, me = {"en": ("they", "you"), "ru": ("он", "ты")}.get(lang, ("o", "sen"))
+            said = " | ".join(f"{them if ln['who'] == 'them' else me}: {ln['text']}" for ln in old[-n:])
             if lang == "en":
                 parts.append(f"You know {p['name']} from {p['matches'] - 1} earlier match(es)" + (f" ({maps})" if maps else "")
                              + (f". Earlier: {said}" if said else "") + ". Talk like old friends; don't repeat old lines.")
@@ -276,7 +398,7 @@ class PeopleMemory:
         if mood:
             parts.append(mood)
         # Botun kendi cevapları akışa konmaz: küçük yerel modeller onları aynen kopyalayıp aynı cümlede takılıyordu
-        others = [(who, txt) for who, txt in convo[:-1] if who != "ben"]
+        others = [(who, txt) for who, txt, ch in convo[:-1] if who != "ben" and (not public or ch == "all")]
         if others:
             flow = " | ".join(f"{who}: {txt}" for who, txt in others)
             parts.append({"en": f"This match's chat so far: {flow}", "ru": f"Чат этого матча: {flow}"}.get(
@@ -333,7 +455,7 @@ class PeopleMemory:
                      "team_matches": len(p.get("team_matches", [])), "mood": round(float(p.get("mood", 0))),
                      "stage": attitude.stage_of(p, self._friend_of(p)),
                      "stage_label": attitude.LABEL[attitude.stage_of(p, self._friend_of(p))],
-                     "grudge": (p.get("grudge") or {}).get("text", ""),
+                     "grudge": (p.get("grudge") or {}).get("text", ""), "notes": [n["text"] for n in p.get("notes", [])],
                      "last": (p.get("lines") or [{}])[-1].get("text", "")} for p in items]
 
     def forget(self, name: Optional[str] = None) -> int:
@@ -341,8 +463,15 @@ class PeopleMemory:
             data = self._load()
             if name:
                 n = 1 if data.pop(_k(name), None) is not None else 0
+                self._forgotten.add(_k(name))
+                gone = _k(name)
+                self.match_convo = deque((c for c in self.match_convo if _k(c[0]) != gone and name.strip().lower() not in c[1].lower()),
+                                         maxlen=self.match_convo.maxlen)
+                convo_log.forget(name)
             else:
                 n = len(data)
+                self._forgotten.update(data)
+                self.match_convo.clear()
                 data.clear()
                 convo_log.forget()
             self._dirty = True

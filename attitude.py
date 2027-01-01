@@ -12,14 +12,17 @@ from typing import Any, Dict, Optional
 
 STAGES = ("nemesis", "tense", "neutral", "respect", "close")
 POINTS = {"insult": -18.0, "apology": 28.0, "praise": 12.0, "encouragement": 9.0, "thanks": 8.0,
-          "laugh": 5.0, "greeting": 4.0, "killed_me": -2.0}
+          "laugh": 5.0, "greeting": 3.0, "killed_me": -2.0}
 _ONCE_PER_MATCH = {"greeting"}
 FORGET = 0.8   # yeni maçta kalan oran
 
 _APOLOGY = re.compile(r"(?<!\w)(özür|ozur|pardon|kusura bakma|affet|hakkını helal|sorry|sry|my bad|apolog\w*|"
                       r"извини\w*|прости\w*|сорри|сори|entschuldig\w*|perd[oó]n|désolé|desole|scusa|przepraszam)(?!\w)", re.I)
 _LAUGH = re.compile(r"(?<!\w)((?:[ah]{2,}|[ha]{4,}|x+d+|lo+l+|lma+o+|kekw?|jaja\w*|[ахз]{4,}|хд+)|güldüm|guldum|komik(?:sin)?|funny|ржу|смешно|ору)(?!\w)", re.I)
-_AT_YOU = re.compile(r"(?<!\w)(sen|seni|sana|senin|you|u|ur|your|ты|тебя|тебе|твой|твоя|du|dich|tu|te|eres|\w{2,}(?:sın|sin|sun|sün))(?!\w)", re.I)
+_AT_YOU = re.compile(r"""(?<!\w)(sen|seni|sana|senin|you|u|ur|your|ты|тебя|тебе|твой|твоя|du|dich|tu|te|eres|m[ıiuü]s[ıiuü]n(?:[ıiuü]z)?|"""
+                     # "-sin" tek başına yetmez: "kesin", "olsun", "gelsin" kişiye hitap değil
+                     r"""\w+(?:yorsun|[ae]rs[ıi]n|[ıiuü]rs[ıiuü]n)(?:uz|[ıi]z)?|"""
+                     r"""(?:salak|aptal|mal|noob|nub|çöp|cop|ezik|gerizekal[ıi]|rezil|beceriksiz|kötü|kotu|hileci|bot)s[ıiuü]n(?:[ıiuü]z)?)(?!\w)""", re.I)
 _SELF = re.compile(r"(?<!\w)(benim hatam|ben kötü|i'?m (?:so )?(?:bad|trash)|my fault|я нуб|я рак)(?!\w)", re.I)
 
 
@@ -56,9 +59,11 @@ def apply(p: Dict[str, Any], event: Optional[str], match_id: str, text: str = ""
             p.setdefault("mood_once", []).append(event)
     delta = POINTS.get(event or "", 0.0)
     if event == "insult":
+        if score > 0:
+            score *= 0.25       # hakaret önceki iyi niyeti hızla eritir
         last = p.get("grudge") or {}
         if last.get("m") == match_id:
-            delta *= 1.3   # aynı maçta üst üste
+            delta *= 1.3        # aynı maçta üst üste
         p["grudge"] = {"text": (text or "")[:80], "m": match_id, "t": int(time.time())}
     elif event == "apology" and score + delta > -55:
         p.pop("grudge", None)   # barışıldı

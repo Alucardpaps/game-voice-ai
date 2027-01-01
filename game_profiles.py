@@ -1,6 +1,7 @@
 """Oyun modları: popüler + PC'de kurulu oyunlara göre ses/jargon/kısayol profilleri."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -265,11 +266,38 @@ _add(GameProfile(
     processes=["dota2.exe"],
     window_needles=["dota 2"],
     popular=True,
-    flavor_tr="Dota 2 sohbetindesin. Smoke, rosh, pull, stack, bkb, buyback. Kısa call.",
-    flavor_en="Dota 2 voice. Smoke, rosh, pull, stack, BKB, buyback. Short calls.",
-    soundboard_tr=_fps_sb_tr() | {"call_1": "Smoke çıkıyoruz, grup olun!", "call_8": "Rosh'a bakın!"},
-    soundboard_en=_fps_sb_en() | {"call_1": "Smoke up, group!", "call_8": "Check rosh!"},
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="Dota 2 sohbetindesin. Smoke gank, Roshan, BKB, buyback, pull, stack, ward, high ground jargonu. Kısa ve net call.",
+    flavor_en="Dota 2 voice. Smoke gank, Roshan, BKB, buyback, pull, stack, ward, high ground. Short calls.",
+    soundboard_tr={
+        "call_1": "Smoke çıkıyoruz, hemen toplanın!",
+        "call_2": "Geri çekil, BKB yok fight'a girme.",
+        "call_3": "Helal, tertemiz teamfight!",
+        "call_4": "Haritada kimse yok, gank geliyor dikkat!",
+        "call_5": "GG WP, elinize sağlık.",
+        "call_6": "Ward ve vision lazım, destek atın.",
+        "call_7": "Buyback saklayın, yüksek zemini tutalım.",
+        "call_8": "Roshan zamanı, hemen pit'e toplanın!",
+    },
+    soundboard_en={
+        "call_1": "Smoke up, group right now!",
+        "call_2": "Back off, no BKB, don't fight.",
+        "call_3": "Clean teamfight, huge play!",
+        "call_4": "Everyone's missing, watch for smoke gank!",
+        "call_5": "GG WP, well played.",
+        "call_6": "Need wards and vision here.",
+        "call_7": "Save buyback, hold high ground.",
+        "call_8": "Roshan is free, get to the pit!",
+    },
+    soundboard_labels={
+        "call_1": "💨 Smoke",
+        "call_2": "🛡️ Geri/BKB",
+        "call_3": "🔥 Helal",
+        "call_4": "⚠️ MIA/Gank",
+        "call_5": "🤝 GG",
+        "call_6": "👁️ Ward",
+        "call_7": "💰 Buyback",
+        "call_8": "👹 Roshan",
+    },
 ))
 
 _add(GameProfile(
@@ -280,11 +308,38 @@ _add(GameProfile(
     processes=["r5apex.exe", "ApexLegends.exe"],
     window_needles=["apex legends"],
     popular=True,
-    flavor_tr="Apex squad sohbeti. Ring, third party, ping, revive, rat. Kısa squad callout.",
-    flavor_en="Apex squad chat. Ring, third party, ping, revive. Short calls.",
-    soundboard_tr=_fps_sb_tr() | {"call_1": "Third party geliyor, çekilin!", "call_7": "Ring'e dönüyoruz."},
-    soundboard_en=_fps_sb_en() | {"call_1": "Third party, pull back!", "call_7": "Rotate to ring."},
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="Apex Legends squad sohbeti. Ring, third party, cracked, shield bat, ping, revive, high ground. Kısa squad callout.",
+    flavor_en="Apex squad chat. Ring, third party, cracked, shield bat, ping, revive, high ground. Short calls.",
+    soundboard_tr={
+        "call_1": "Biri cracked, hemen üstüne basıyoruz!",
+        "call_2": "Third party geliyor, geri çekilin!",
+        "call_3": "Helal, squad silindi tertemiz!",
+        "call_4": "Arkamızdan squad geliyor, dikkat!",
+        "call_5": "GG squad, elinize sağlık.",
+        "call_6": "Ping atın, nereden sıkıyorlar?",
+        "call_7": "Ring kapanıyor, erken rotate atalım.",
+        "call_8": "Shield basıyorum, iki saniye koruyun.",
+    },
+    soundboard_en={
+        "call_1": "One's cracked, ape them now!",
+        "call_2": "Third party incoming, pull back!",
+        "call_3": "Squad wiped, super clean!",
+        "call_4": "Team behind us, watch your back!",
+        "call_5": "GG squad, well played.",
+        "call_6": "Ping them, where are shots from?",
+        "call_7": "Ring's closing, rotate early.",
+        "call_8": "Popping a bat, cover me two secs.",
+    },
+    soundboard_labels={
+        "call_1": "⚡ Push/Cracked",
+        "call_2": "⚠️ 3rd Party",
+        "call_3": "🔥 Wipe",
+        "call_4": "👀 Arka",
+        "call_5": "🤝 GG",
+        "call_6": "📍 Ping",
+        "call_7": "⭕ Ring",
+        "call_8": "🔋 Bat/Heal",
+    },
 ))
 
 _add(GameProfile(
@@ -295,11 +350,38 @@ _add(GameProfile(
     processes=["FortniteClient-Win64-Shipping.exe"],
     window_needles=["fortnite"],
     popular=True,
-    flavor_tr="Fortnite squad. Rotate, box fight, reboot, storm. Kısa ve net.",
-    flavor_en="Fortnite squad. Rotate, box fight, reboot, storm. Keep it short.",
-    soundboard_tr=_fps_sb_tr(),
-    soundboard_en=_fps_sb_en(),
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="Fortnite squad sohbeti. Storm, rotate, box fight, mats, build, shield, reboot van, third party. Kısa ve net.",
+    flavor_en="Fortnite squad chat. Storm, rotate, box fight, mats, build, shield, reboot van, third party. Keep it short.",
+    soundboard_tr={
+        "call_1": "White vurdum, kutusuna basıyoruz!",
+        "call_2": "Mats azaldı, fazla harcamayın geri çekil.",
+        "call_3": "Helal, tertemiz box fight!",
+        "call_4": "Third party geliyor, box yapın!",
+        "call_5": "GG squad, Victory Royale!",
+        "call_6": "Shield veya mini olan var mı?",
+        "call_7": "Storm geliyor, hemen zone'a rotate!",
+        "call_8": "Kartı alıyorum, reboot van'e gidiyoruz.",
+    },
+    soundboard_en={
+        "call_1": "Hit him white, jump in his box!",
+        "call_2": "Low on mats, don't overbuild, back up.",
+        "call_3": "Clean box fight, nice!",
+        "call_4": "Third party incoming, box up!",
+        "call_5": "GG squad, Victory Royale!",
+        "call_6": "Anyone got minis or big pots?",
+        "call_7": "Storm's moving, rotate to zone now!",
+        "call_8": "Grabbing your card, heading to reboot.",
+    },
+    soundboard_labels={
+        "call_1": "📦 Box Push",
+        "call_2": "🪵 Mats",
+        "call_3": "🔥 Helal",
+        "call_4": "⚠️ 3rd Party",
+        "call_5": "👑 GG",
+        "call_6": "🧪 Shield",
+        "call_7": "🌪️ Storm",
+        "call_8": "🚐 Reboot",
+    },
 ))
 
 _add(GameProfile(
@@ -310,11 +392,38 @@ _add(GameProfile(
     processes=["cod.exe", "ModernWarfare.exe", "Warzone.exe"],
     window_needles=["warzone", "call of duty"],
     popular=True,
-    flavor_tr="Warzone squad. Loadout, gulag, gas, buy station. Kısa call.",
-    flavor_en="Warzone squad. Loadout, gulag, gas, buy station. Short calls.",
-    soundboard_tr=_fps_sb_tr(),
-    soundboard_en=_fps_sb_en(),
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="Warzone squad sohbeti. Loadout, UAV, gulag, gas, buy station, plate, live ping. Kısa call.",
+    flavor_en="Warzone squad chat. Loadout, UAV, gulag, gas, buy station, plate, live ping. Short calls.",
+    soundboard_tr={
+        "call_1": "Birini down ettim, full basıyoruz!",
+        "call_2": "Plate basıyorum, bir saniye bekleyin.",
+        "call_3": "Helal, takım temizlendi!",
+        "call_4": "Çatıda sniper var, kafanı çıkarma!",
+        "call_5": "GG squad, temiz maçtı.",
+        "call_6": "UAV açın, etrafı görelim.",
+        "call_7": "Gaz geliyor, erken rotate atalım.",
+        "call_8": "Buy station'a gidiyorum, seni geri alacağım.",
+    },
+    soundboard_en={
+        "call_1": "Got one downed, full send now!",
+        "call_2": "Plating up, give me a second.",
+        "call_3": "Team wipe, clean work!",
+        "call_4": "Sniper on the roof, stay low!",
+        "call_5": "GG squad, solid match.",
+        "call_6": "Pop a UAV, let's see who's near.",
+        "call_7": "Gas is moving, rotate early.",
+        "call_8": "Heading to buy station to buy you back.",
+    },
+    soundboard_labels={
+        "call_1": "⚡ Push/Down",
+        "call_2": "🛡️ Plate",
+        "call_3": "🔥 Wipe",
+        "call_4": "🎯 Sniper",
+        "call_5": "🤝 GG",
+        "call_6": "📡 UAV",
+        "call_7": "☁️ Gas",
+        "call_8": "🛒 Buy Back",
+    },
 ))
 
 _add(GameProfile(
@@ -325,11 +434,38 @@ _add(GameProfile(
     processes=["Overwatch.exe", "Overwatch2.exe"],
     window_needles=["overwatch"],
     popular=True,
-    flavor_tr="Overwatch takım sohbeti. Group up, ult economy, high ground, support. Kısa.",
-    flavor_en="Overwatch team chat. Group up, ult economy, high ground. Short.",
-    soundboard_tr=_fps_sb_tr() | {"call_1": "Group up, birlikte basın!", "call_8": "Ultimi sayıyorum, bekleyin."},
-    soundboard_en=_fps_sb_en() | {"call_1": "Group up, we go together!", "call_8": "Ult in two, wait."},
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="Overwatch 2 takım sohbeti. Group up, ult economy, high ground, payload, support, peel, stagger yapma. Kısa.",
+    flavor_en="Overwatch 2 team chat. Group up, ult economy, high ground, payload, support, peel, no stagger. Short.",
+    soundboard_tr={
+        "call_1": "Group up, tek tek ölmeyin birlikte basıyoruz!",
+        "call_2": "Stagger olmayın, reset atıp toplanın.",
+        "call_3": "Helal, tertemiz team kill!",
+        "call_4": "Arkada flanker var, support'a peel atın!",
+        "call_5": "GG takım, elinize sağlık.",
+        "call_6": "High ground'u alın, aşağıda kalmayın.",
+        "call_7": "Payload'a dokunun, süre bitiyor!",
+        "call_8": "Ultim hazır, kombo yapalım!",
+    },
+    soundboard_en={
+        "call_1": "Group up, stop trickling in!",
+        "call_2": "Don't stagger, fall back and reset.",
+        "call_3": "Huge team kill, let's go!",
+        "call_4": "Flanker in the backline, peel for supports!",
+        "call_5": "GG team, well played.",
+        "call_6": "Take high ground, don't fight low.",
+        "call_7": "Touch payload, overtime is ticking!",
+        "call_8": "Ult is ready, let's combo!",
+    },
+    soundboard_labels={
+        "call_1": "🤝 Group Up",
+        "call_2": "↩️ Reset",
+        "call_3": "🔥 Team Kill",
+        "call_4": "🛡️ Peel",
+        "call_5": "🤝 GG",
+        "call_6": "⛰️ High Ground",
+        "call_7": "🛒 Payload",
+        "call_8": "💥 Ult Combo",
+    },
 ))
 
 _add(GameProfile(
@@ -341,11 +477,11 @@ _add(GameProfile(
     processes=["RainbowSix.exe", "RainbowSix_Vulkan.exe"],
     window_needles=["rainbow six"],
     popular=True,
-    flavor_tr="R6 Siege. Drone, reinforce, plant, roam, execute. Kısa taktik cümle.",
-    flavor_en="Siege voice. Drone, reinforce, plant, roam, execute. Short tactics.",
-    soundboard_tr=_fps_sb_tr(),
-    soundboard_en=_fps_sb_en(),
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="R6 Siege. Drone, reinforce, plant, roam, breach, callout. Kısa taktik cümle.",
+    flavor_en="Siege voice. Drone, reinforce, plant, roam, breach, callout. Short tactics.",
+    soundboard_tr=_fps_sb_tr() | {"call_2": "Duvarları reinforce edin, roam dikkat.", "call_8": "Drone atıyorum, açıyı temizliyorum!"},
+    soundboard_en=_fps_sb_en() | {"call_2": "Reinforce walls, watch for roamers.", "call_8": "Droning in now, clearing angles!"},
+    soundboard_labels=FPS_LABELS | {"call_2": "🧱 Reinforce", "call_8": "🤖 Drone"},
 ))
 
 _add(GameProfile(
@@ -357,11 +493,38 @@ _add(GameProfile(
     processes=["TslGame.exe"],
     window_needles=["pubg", "battlegrounds"],
     popular=True,
-    flavor_tr="PUBG squad. Circle, compound, third party, drop. Kısa.",
-    flavor_en="PUBG squad. Circle, compound, third party, drop. Short.",
-    soundboard_tr=_fps_sb_tr(),
-    soundboard_en=_fps_sb_en(),
-    soundboard_labels=FPS_LABELS,
+    flavor_tr="PUBG squad sohbeti. Zone/circle, compound, araç, smoke, knock, third party, drop. Kısa.",
+    flavor_en="PUBG squad chat. Zone/circle, compound, vehicle, smoke, knock, third party, drop. Short.",
+    soundboard_tr={
+        "call_1": "Birini knock ettim, üstlerine basıyoruz!",
+        "call_2": "Smoke at, arkadaşımızı kaldıralım.",
+        "call_3": "Helal, tertemiz sprey!",
+        "call_4": "Karşı compound'da adam var, dikkat!",
+        "call_5": "GG beyler, tavuk yemeği bizim!",
+        "call_6": "Derece verin, kaç yönünde?",
+        "call_7": "Zone daralıyor, araca binip dönelim.",
+        "call_8": "Boost ve ilk yardım basıyorum, bekleyin.",
+    },
+    soundboard_en={
+        "call_1": "Got a knock, push them now!",
+        "call_2": "Throw smoke, let's get the revive.",
+        "call_3": "Clean spray, nice shots!",
+        "call_4": "Enemies in the opposite compound!",
+        "call_5": "GG boys, Winner Winner Chicken Dinner!",
+        "call_6": "Call the bearing, what degree?",
+        "call_7": "Zone's shrinking, grab the car and rotate.",
+        "call_8": "Popping a first aid and boost, hold on.",
+    },
+    soundboard_labels={
+        "call_1": "⚡ Knock Push",
+        "call_2": "💨 Smoke/Rev",
+        "call_3": "🔥 Helal",
+        "call_4": "🏠 Compound",
+        "call_5": "🍗 GG",
+        "call_6": "🧭 Yön",
+        "call_7": "🚗 Zone",
+        "call_8": "💊 Heal",
+    },
 ))
 
 _add(GameProfile(
@@ -613,7 +776,7 @@ _add(GameProfile(
     soundboard_labels=GENERIC_LABELS,
 ))
 
-# --- Bu PC'de kurulu oyunlar ---
+# --- Popüler ARPG, Extraction, Spor & RPG Oyunları ---
 _add(GameProfile(
     id="poe2",
     name="Path of Exile 2",
@@ -623,8 +786,9 @@ _add(GameProfile(
     processes=["PathOfExileSteam.exe", "PathOfExile.exe", "PathOfExile_x64.exe"],
     window_needles=["path of exile"],
     install_folders=["Path of Exile 2"],
-    flavor_tr="Path of Exile 2 parti/global sohbet. Map, boss, rare, trade, flask, ritual. Kısa ARPG cümleleri.",
-    flavor_en="PoE2 party chat. Maps, boss, rares, trade, flasks. Short ARPG lines.",
+    popular=True,
+    flavor_tr="Path of Exile 2 parti/global sohbet. Waystone, Atlas, boss, divine/exalted, rare, trade, flask, breach, ritual. Kısa ARPG cümleleri.",
+    flavor_en="PoE2 party chat. Waystones, Atlas, boss, divines/exalted, rares, trade, flasks, breach, ritual. Short ARPG lines.",
     soundboard_tr={
         "call_1": "Boss'a basıyoruz, flaskları doldurun!",
         "call_2": "Loot'u paylaşın, rare kaçmasın.",
@@ -1086,6 +1250,27 @@ GENRE_MACROS_TR: Dict[str, Dict[str, List[str]]] = {
         "reply": ["Konum at, destan sonra."],
         "hype": ["Binin, gidiyoruz!"],
     },
+    "arpg": {
+        "roast": ["Boss mekaniğini yüzünle tanklamak yeni meta mı?", "Build rehberini tersten okumuşsun kanka."],
+        "excuse": ["Flask'a bastım ama karakter susamamış.", "Ekran efektlerinden boss'u göremedim yeminle."],
+        "grok": ["O kadar loot kastın hâlâ tek yiyorsun."],
+        "reply": ["Portal aç, hikaye sonra."],
+        "hype": ["Flaskları doldurun, boss'u eritiyoruz!"],
+    },
+    "extraction": {
+        "roast": ["Extract kapısında çalıya kurban gitmek senin imzan.", "O kadar loot toplayıp Scav'e hediye ettin."],
+        "excuse": ["Ağır kanama yüzünden ekran karardı, ses duyamadım.", "Çanta 60 kilo olunca adım atamadım."],
+        "grok": ["Sigortadan bile dönmez o kit."],
+        "reply": ["Ses kes, adım var."],
+        "hype": ["Çantalar dolu, extract'a yürüyelim!"],
+    },
+    "sports": {
+        "roast": ["Boş kaleye direği bulmak ayrı yetenek ister.", "Pas tuşu klavyeden söküldü herhalde."],
+        "excuse": ["Topa dokunacaktım, boost tam o an bitti.", "Hakem net karşı takımdan, ofsayt yoktu."],
+        "grok": ["Kendi kalene atsan daha şık olurdu."],
+        "reply": ["Pas at, sonra konuş."],
+        "hype": ["Önde pres, gol geliyor!"],
+    },
     "generic": {
         "roast": ["Bu play'i anlatınca kimse inanmaz, o kadar kötü.", "Ellerin ayrı takımda oynuyor."],
         "excuse": ["Klavye bir an bağımsızlığını ilan etti.", "Lag değil, kareler bana küstü."],
@@ -1094,6 +1279,244 @@ GENRE_MACROS_TR: Dict[str, Dict[str, List[str]]] = {
         "hype": ["Hadi, bu el bizim!"],
     },
 }
+
+
+_add(GameProfile(
+    id="diablo4",
+    name="Diablo IV",
+    genre="arpg",
+    icon="🔥",
+    processes=["Diablo IV.exe"],
+    window_needles=["diablo iv", "diablo 4"],
+    popular=True,
+    flavor_tr="Diablo IV parti sohbeti. Pit, Nightmare Dungeon, Helltide, World Boss, mythic/unique loot, aspect. Kısa ARPG dili.",
+    flavor_en="Diablo IV party chat. Pit, Nightmare Dungeon, Helltide, World Boss, mythic loot, aspect. Short ARPG lines.",
+    soundboard_tr={
+        "call_1": "Pit'e giriyoruz, iksirleri basın!",
+        "call_2": "Helltide açıldı, cinders toplayalım.",
+        "call_3": "Helal, boss saniyede eridi!",
+        "call_4": "Tek atan mekanik geliyor, kaçın!",
+        "call_5": "GG, tertemiz run oldu.",
+        "call_6": "Unique düştü mü, statlar nasıl?",
+        "call_7": "Kasabaya portal açtım, çanta doldu.",
+        "call_8": "World Boss başlıyor, toplanın!",
+    },
+    soundboard_en={
+        "call_1": "Pushing Pit now, pop elixirs!",
+        "call_2": "Helltide is up, let's farm cinders.",
+        "call_3": "Boss melted in seconds, nice!",
+        "call_4": "One-shot mechanic incoming, dodge!",
+        "call_5": "GG, super clean run.",
+        "call_6": "Any mythic or good unique drops?",
+        "call_7": "Portaling to town, bags are full.",
+        "call_8": "World Boss spawning, group up!",
+    },
+    soundboard_labels={"call_1": "🌀 Pit", "call_2": "🔥 Helltide", "call_3": "💥 Melt", "call_4": "⚠️ Dodge", "call_5": "🤝 GG", "call_6": "💎 Loot", "call_7": "🚪 Town", "call_8": "👹 Boss"},
+))
+
+_add(GameProfile(
+    id="tarkov",
+    name="Escape from Tarkov",
+    genre="extraction",
+    icon="🎒",
+    processes=["EscapeFromTarkov.exe"],
+    window_needles=["escapefromtarkov", "escape from tarkov"],
+    popular=True,
+    flavor_tr="Escape from Tarkov takım sohbeti. PMC, Scav, extract, loot, heavy bleed, ses kas, dorms. Kısa ve gergin callout.",
+    flavor_en="Escape from Tarkov squad comms. PMC, Scav, extract, loot, heavy bleed, audio, dorms. Short tense comms.",
+    soundboard_tr={
+        "call_1": "Susun, yakında ayak sesi var!",
+        "call_2": "Benim, ateş etme, zıplıyorum!",
+        "call_3": "Helal, PMC düştü, etrafı temizle.",
+        "call_4": "Ağır kanamam var, iki saniye sarıyorum.",
+        "call_5": "GG, sağ salim extract olduk!",
+        "call_6": "Çanta doldu, extract'a çıkalım artık.",
+        "call_7": "Scav değil, full kitli PMC geliyor!",
+        "call_8": "Neredesin, pozisyon söyle dost ateşi olmasın.",
+    },
+    soundboard_en={
+        "call_1": "Quiet, footsteps right near us!",
+        "call_2": "That's me, don't shoot, wiggling!",
+        "call_3": "PMC down, clear the area first.",
+        "call_4": "Heavy bleed, patching up, cover me.",
+        "call_5": "GG, made it to extract alive!",
+        "call_6": "Bags are full, let's head to extract.",
+        "call_7": "Not a Scav, juiced PMC pushing!",
+        "call_8": "Call your position, don't teamkill.",
+    },
+    soundboard_labels={"call_1": "👂 Ses", "call_2": "🙋 Benim!", "call_3": "💀 PMC Down", "call_4": "🩹 Bleed", "call_5": "🚪 Extract", "call_6": "🎒 Dolu", "call_7": "⚠️ Juiced", "call_8": "📍 Konum"},
+))
+
+_add(GameProfile(
+    id="rocket_league",
+    name="Rocket League",
+    genre="sports",
+    icon="🚗",
+    steam_appids=["252950"],
+    processes=["RocketLeague.exe"],
+    window_needles=["rocket league"],
+    popular=True,
+    flavor_tr="Rocket League takım sohbeti. Kickoff, boost, pas, orta, rotation, aerial, save. Çok kısa hızlı call.",
+    flavor_en="Rocket League comms. Kickoff, boost, pass, center, rotation, aerial, save. Super short fast calls.",
+    soundboard_tr={
+        "call_1": "Ben gidiyorum, top bende!",
+        "call_2": "Boost yok, arkaya dönüyorum!",
+        "call_3": "Ne goldü be, helal!",
+        "call_4": "Orta açıyorum, hazır ol vur!",
+        "call_5": "GG beyler, güzel maçtı.",
+        "call_6": "Senin topun, ben kaledeyim.",
+        "call_7": "Efsane kurtarış, helal!",
+        "call_8": "Sakin, rotation'ı bozmayalım.",
+    },
+    soundboard_en={
+        "call_1": "I got it, ball's mine!",
+        "call_2": "Zero boost, rotating back!",
+        "call_3": "What a banger, nice shot!",
+        "call_4": "Centering it now, be ready!",
+        "call_5": "GG boys, fun game.",
+        "call_6": "All yours, I'm back post.",
+        "call_7": "What a save, insane!",
+        "call_8": "Calm down, keep the rotation clean.",
+    },
+    soundboard_labels={"call_1": "⚽ Bende", "call_2": "⛽ Boost Yok", "call_3": "🔥 Gol!", "call_4": "🎯 Orta", "call_5": "🤝 GG", "call_6": "🥅 Kaledeyim", "call_7": "🧤 Kurtarış", "call_8": "🔄 Rotate"},
+))
+
+_add(GameProfile(
+    id="eafc",
+    name="EA Sports FC",
+    genre="sports",
+    icon="⚽",
+    processes=["FC25.exe", "FC24.exe", "FC26.exe"],
+    window_needles=["ea sports fc", "fc 25", "fc 24", "fc 26"],
+    popular=True,
+    flavor_tr="EA Sports FC Pro Clubs/Co-op sohbeti. Pas, ara pas, orta, pres, ofsayt, kontra, defans. Kısa futbol dili.",
+    flavor_en="EA Sports FC Pro Clubs/Co-op comms. Pass, through ball, cross, press, offside, counter, defense. Short football comms.",
+    soundboard_tr={
+        "call_1": "Boşum, ara pas at kaçıyorum!",
+        "call_2": "Geri gelin, kontra yiyoruz!",
+        "call_3": "Gooool, harika bitirdin!",
+        "call_4": "Ofsayta düşme, çizgiye bak!",
+        "call_5": "GG, temiz galibiyet.",
+        "call_6": "Önde pres yapalım, hata yapacaklar.",
+        "call_7": "Arka direğe orta kes!",
+        "call_8": "Sakin çevirelim, topu kaybetme.",
+    },
+    soundboard_en={
+        "call_1": "I'm open, send the through ball!",
+        "call_2": "Track back, counter incoming!",
+        "call_3": "What a finish, goal!",
+        "call_4": "Watch the line, stay onside!",
+        "call_5": "GG, clean win.",
+        "call_6": "High press now, force the mistake.",
+        "call_7": "Whip it to the back post!",
+        "call_8": "Keep possession, don't force it.",
+    },
+    soundboard_labels={"call_1": "🏃 Ara Pas", "call_2": "🛡️ Kontra", "call_3": "⚽ Gol!", "call_4": "🚩 Ofsayt", "call_5": "🤝 GG", "call_6": "⚡ Pres", "call_7": "🎯 Orta", "call_8": "🧠 Sakin"},
+))
+
+_add(GameProfile(
+    id="elden_ring",
+    name="Elden Ring",
+    genre="action_rpg",
+    icon="💍",
+    steam_appids=["1245620"],
+    processes=["eldenring.exe"],
+    window_needles=["elden ring"],
+    popular=True,
+    companion=True,
+    flavor_tr="Elden Ring oynayan arkadaşının kulaklığındasın. Boss, dodge, flask, rune, Site of Grace, summon. Kısa, esprili yoldaş tepkisi.",
+    flavor_en="Headset buddy watching Elden Ring. Boss, dodge roll, flask, runes, Site of Grace, summon. Short witty reactions.",
+    soundboard_tr={
+        "call_1": "Açgözlülük yapma, tek vuruş at kaç!",
+        "call_2": "Flask iç, canın yarıda kaldı!",
+        "call_3": "Helal, boss sonunda devrildi!",
+        "call_4": "İkinci faz geliyor, hazır ol!",
+        "call_5": "GG, bu boss'u da geçtik.",
+        "call_6": "Rune'ları almayı unutma sakın!",
+        "call_7": "Yine mi yuvarlanırken yakalandın?",
+        "call_8": "Sakin, hareket setini ezberledin artık.",
+    },
+    soundboard_en={
+        "call_1": "Don't get greedy, one hit and roll!",
+        "call_2": "Heal up, pop a flask!",
+        "call_3": "Boss felled, finally!",
+        "call_4": "Phase two incoming, lock in!",
+        "call_5": "GG, another boss down.",
+        "call_6": "Don't forget to grab your runes!",
+        "call_7": "Caught mid-roll again, classic.",
+        "call_8": "Stay calm, you know the moveset now.",
+    },
+    soundboard_labels={"call_1": "🗡️ Açgözlü Olma", "call_2": "🧪 Flask", "call_3": "🔥 Boss Düştü", "call_4": "⚠️ Faz 2", "call_5": "🤝 GG", "call_6": "✨ Runes", "call_7": "😂 Roll", "call_8": "🧠 Sakin"},
+))
+
+_add(GameProfile(
+    id="bg3",
+    name="Baldur's Gate 3",
+    genre="rpg",
+    icon="🎲",
+    steam_appids=["1086940"],
+    processes=["bg3.exe", "bg3_dx11.exe"],
+    window_needles=["baldur's gate 3"],
+    popular=True,
+    flavor_tr="Baldur's Gate 3 co-op/parti sohbeti. Zar (d20/Nat 1/Nat 20), spell slot, short/long rest, initiative, crit. Kısa RPG dili.",
+    flavor_en="Baldur's Gate 3 party chat. Dice (Nat 1/Nat 20), spell slots, short/long rest, initiative, crit. Short RPG banter.",
+    soundboard_tr={
+        "call_1": "Hadi Nat 20 gelsin, zar at!",
+        "call_2": "Spell slot bitti, long rest lazım.",
+        "call_3": "Kritik vurdun, efsane hasar!",
+        "call_4": "Sakın o tuzağa basma, dur!",
+        "call_5": "GG, bu fight temiz bitti.",
+        "call_6": "Quick save al, konuşmaya girmeden!",
+        "call_7": "Nat 1 geldi yine, geçmiş olsun.",
+        "call_8": "Önce büyücüyü indiriyoruz, odaklan.",
+    },
+    soundboard_en={
+        "call_1": "Manifesting a Nat 20, roll it!",
+        "call_2": "Out of spell slots, need a long rest.",
+        "call_3": "Massive crit, huge damage!",
+        "call_4": "Stop, don't step on that trap!",
+        "call_5": "GG, clean encounter.",
+        "call_6": "Quicksave before starting that dialogue!",
+        "call_7": "Critical miss Nat 1, classic.",
+        "call_8": "Focus the caster first.",
+    },
+    soundboard_labels={"call_1": "🎲 Nat 20", "call_2": "⛺ Rest", "call_3": "💥 Crit", "call_4": "⚠️ Tuzak", "call_5": "🤝 GG", "call_6": "💾 Quicksave", "call_7": "💀 Nat 1", "call_8": "🎯 Odak"},
+))
+
+_add(GameProfile(
+    id="cyberpunk2077",
+    name="Cyberpunk 2077",
+    genre="action_rpg",
+    icon="🌃",
+    steam_appids=["1091500"],
+    processes=["Cyberpunk2077.exe"],
+    window_needles=["cyberpunk 2077"],
+    popular=True,
+    companion=True,
+    flavor_tr="Cyberpunk 2077 oynayan arkadaşının kulaklığındasın. Night City, choom, cyberware, quickhack, Sandevistan, gig. Kısa yoldaş yorumu.",
+    flavor_en="Headset buddy watching Cyberpunk 2077. Night City, choom, cyberware, quickhack, Sandevistan, gig. Short reactions.",
+    soundboard_tr={
+        "call_1": "Sandevistan'ı aç, zamanı durdur choom!",
+        "call_2": "Önce kameraları quickhack ile kapat.",
+        "call_3": "Helal choom, tertemiz gig oldu!",
+        "call_4": "MaxTac geliyor, hemen uzayalım!",
+        "call_5": "GG, Night City'de bir gün daha.",
+        "call_6": "Ripperdoc'a uğrayıp chrome güncelle.",
+        "call_7": "Gizlilik bitti, artık kurşun konuşur.",
+        "call_8": "Sakin, siperden çıkma can bas.",
+    },
+    soundboard_en={
+        "call_1": "Pop the Sandevistan, slow time choom!",
+        "call_2": "Quickhack the cameras first.",
+        "call_3": "Clean gig choom, preem work!",
+        "call_4": "MaxTac incoming, delta out of there!",
+        "call_5": "GG, another night in Night City.",
+        "call_6": "Hit a ripperdoc and upgrade that chrome.",
+        "call_7": "Stealth is blown, go loud!",
+        "call_8": "Stay in cover and heal up.",
+    },
+    soundboard_labels={"call_1": "⚡ Sandevistan", "call_2": "💻 Quickhack", "call_3": "🔥 Preem", "call_4": "🚨 MaxTac", "call_5": "🌃 GG", "call_6": "🦾 Chrome", "call_7": "💥 Loud", "call_8": "🛡️ Siper"},
+))
 
 
 def seal_profiles() -> None:
@@ -1111,14 +1534,19 @@ def seal_profiles() -> None:
                 merged["hype"] = sb[:3] + merged.get("hype", [])
             p.macro_fallbacks_tr = merged
         if not p.macro_fallbacks_en:
-            try:
-                from fallback_pool import MACRO_POOL
-                p.macro_fallbacks_en = {k: list(MACRO_POOL[k]["en"]) for k in ("hype", "roast", "excuse", "grok", "reply")}
-            except Exception:
-                p.macro_fallbacks_en = {}
+            p.macro_fallbacks_en = {k: _shared_macros(p, k, "en") for k in ("hype", "roast", "excuse", "grok", "reply")}
 
 
-seal_profiles()
+def _shared_macros(profile: GameProfile, cat: str, lang: str) -> List[str]:
+    """Ortak (CS2 ağırlıklı) makro havuzundan bu oyuna uyan satırlar."""
+    from fallback_pool import MACRO_POOL
+    lines = list((MACRO_POOL.get(cat) or {}).get(lang) or [])
+    if is_tactical_fps(profile):
+        return lines
+    lines = [x for x in lines if not leaks_fps_jargon(x)]
+    if profile.genre not in _SHOOTER_GENRES:
+        lines = [x for x in lines if not _SHOOTER_TALK.search(x)]
+    return lines
 
 
 def get_profile(game_id: Optional[str] = None) -> GameProfile:
@@ -1170,9 +1598,17 @@ def is_tactical_fps(profile: GameProfile) -> bool:
     return profile.genre == "tactical_fps"
 
 
+# Türkçe ekler de yakalanır ("flashla", "ecoda"); "flask" ya da "economy" yakalanmaz
+_TR_SUFFIX = r"(?:(?:[yn]?[ıiuüae]|[yn]?[ıiuü]n|[dt][ae]n?|l[ae]|l[ae]r\w*|l[ıiuü]|s[ıiuü]z?)(?!\w))?"
+_FPS_LEAK_RE = re.compile(rf"(?<!\w)(?:{'|'.join(map(re.escape, FPS_LEAK_WORDS))}){_TR_SUFFIX}(?!\w)")
+_SHOOTER_GENRES = {"tactical_fps", "battle_royale", "hero_shooter", "extraction"}
+_SHOOTER_TALK = re.compile(
+    r"crosshair|headshot|spray|recoil|bullet|sniper|scope|molotov|smoke|bomb|\baim|\bshoot|\bshot|\bpeek|\bsite\b|\bgun|\brifle|\bdeagle|\bknife|"
+    r"флеш|патрон|прицел|хедшот|спре|отдач|пул[ьяиюе]|снайпер|молотов|смок|бомб|стрел|выстрел|\bаим|\bпик|плент|ножом|\bнож\b|дигл|калаш|\bголов", re.I)
+
+
 def leaks_fps_jargon(text: str) -> bool:
-    lower = (text or "").lower()
-    return any(w in lower for w in FPS_LEAK_WORDS)
+    return bool(_FPS_LEAK_RE.search((text or "").lower()))
 
 
 def jargon_guard(profile: GameProfile, lang: str = "tr") -> str:
@@ -1209,6 +1645,15 @@ def offline_lines(profile: GameProfile, lang: str) -> List[str]:
 
 
 def macro_fallback_pool(profile: GameProfile, lang: str, cat: str) -> List[str]:
+    # Taktik FPS dışı oyunlarda (LoL, Dota, Fortnite, PoE2...) önce oyunun kendi havuzu kullanılır ki CS2 jargonu sızmasın
+    if not is_tactical_fps(profile):
+        if lang == "ru":   # oyuna özel Rusça tablo yok: ortak havuzun uyan satırları
+            return _shared_macros(profile, cat, "ru") or _shared_macros(profile, "hype", "ru") or offline_lines(profile, lang)
+        table = profile.macro_fallbacks_en if lang == "en" else profile.macro_fallbacks_tr
+        pool = (table or {}).get(cat) or (table or {}).get("hype") or []
+        if pool:
+            return pool
+        return offline_lines(profile, lang)
     try:
         from fallback_pool import MACRO_POOL
         pool = MACRO_POOL.get(cat, {}).get(lang)
@@ -1221,3 +1666,7 @@ def macro_fallback_pool(profile: GameProfile, lang: str, cat: str) -> List[str]:
     if pool and len(pool) > 5:
         return pool
     return offline_lines(profile, lang)
+
+
+# En sonda: yukarıdaki yardımcıların hepsine ihtiyaç duyar
+seal_profiles()

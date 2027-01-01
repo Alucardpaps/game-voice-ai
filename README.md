@@ -102,7 +102,7 @@ CS2 info bölümünden açılır. Ritmik ayak sesinden yalnızca kaba yön yazar
 
 ## Sesli komutlar
 
-Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot"** ile başlayan bir cümle: AI'ye gitmez, takıma söylenmez, yalnızca panelde onay görünür.
+Kendi mikrofonundan (bas-konuş ya da canlı takip) ya da panel sohbetine **"bot"** ile başlayan bir cümle: AI'ye gitmez, takıma söylenmez, yalnızca panelde onay görünür. Sözün tamamı komut olmalı: "bot sesi kapatır mısın" komuttur, "bot sert vurdu" değildir.
 
 | Komut | İş |
 | --- | --- |
@@ -147,7 +147,8 @@ Oyunda yazışılan herkes ayar klasöründeki `people.json` dosyasına kaydedil
 
 - Önceki bir maçtan tanınan oyuncu bu maçta ilk kez yazınca bir kez selam verilir ("Selam kanka, yine beraberiz!" / rakipse "yine mi sen?").
 - **Ekip arkadaşları (⭐):** panelde *👥 Ekip & tanıdıklar* kartından adı yazıp ekleyebilir ya da listedeki yıldıza basıp seçebilirsin. Aynı takımda 3 farklı maçta görülen oyuncu otomatik ⭐ olur (oyun verisi ve takım sohbetinden). Ekip arkadaşına her maç "selam kanka" denir, laf sokulmaz, samimi konuşulur. Elle seçim otomatiği ezer.
-- Kişiyi ya da herkesi panelden unutturabilirsin. Veriler yalnızca bu bilgisayarda kalır.
+- Takım sohbetinde konuşulanlar herkese açık sohbete verilen cevaplarda kullanılmaz.
+- Kişiyi ya da herkesi panelden unutturabilirsin: hafıza, konuşma arşivi, maç geçmişi ve panel sohbetinden silinir. Veriler yalnızca bu bilgisayarda kalır.
 
 ## Maç özeti
 
@@ -185,7 +186,7 @@ Oyunu **borderless windowed** çalıştırın; tam ekran HUD'u ve çarkı keser.
 
 Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini anahtarı gerekmez.
 
-1. [Ollama](https://ollama.com) kurun ve bir model indirin. Oyunla birlikte: `ollama pull gemma3:4b` (≈3,3 GB, cevap ~0,3 sn). `gemma3:12b` daha iyi yazar ama ≈8 GB ekran kartı belleği kaplar; 12 GB kartta CS2 ile birlikte belleği doldurup oyunu dondurur.
+1. [Ollama](https://ollama.com) kurun ve bir model indirin. Önerilen: `ollama pull gemma4:e4b` (≈6,5 GB indirme, ekran kartında ≈4,6 GB, cevap ~0,2 sn; Türkçesi gemma3:4b'den belirgin iyi). Yanına `ollama pull gemma3:4b` (ekran kartında ≈3,8 GB) da kurarsanız, oyun açıkken yer kalmadığında kendiliğinden ona geçilir. `gemma3:12b` daha iyi yazar ama ≈8 GB ekran kartı belleği kaplar; 12 GB kartta CS2 ile birlikte belleği doldurup oyunu dondurur.
 2. **⚙️ Ayarlar** → Sağlayıcı: **Yerel AI** → Yerel model: listeden seçin → **Kaydet** → **🔌 Bağlantıyı test et**.
 
 - Yerel model yalnızca Sağlayıcı **Yerel AI** iken kullanılır. **Otomatik** modda bulut AI hata verince yerel modele düşmek isterseniz Ayarlar'da **Otomatikte yerele düş**'ü açın (kapalı önerilir: model yüklenince 12B için ~8 GB ekran kartı + RAM kullanılır, oyunda kasma yapabilir).
@@ -195,8 +196,11 @@ Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini an
 
 - **Başka dilde yazana/konuşana** kendi dilinde cevap verir ve sistemin dilinde konuşmasını ister (kişi başına 2 dakikada en fazla bir kez).
 - **Kişiye göre tavır:** hakaret eden gerginleşir, sonra "kanlı bıçaklı" olur; öven, teşekkür eden saygı görür, kankalaşır; özür dileyen affedilir. Tavır maçlar arası hatırlanır, her maçta biraz unutulur ve panelde "tanıdıklar" listesinde görünür. Oyun, konuşanın adını vermediği için sesli konuşmada tavır kişi değil kanal (takım / Discord) başınadır.
-- **Öğrenme:** konuşmalar `conversations/` klasörüne kaydedilir (yalnızca bu bilgisayarda, son 6 ay). Güldüren cevapların havası daha sık seçilir, ters tepenler tekrarlanmaz. "Tüm tanıdıkları unut" hepsini siler.
-- "Yerel AI" seçiliyken model 10 dk bellekte tutulur (`local_ai_keep_alive`); "Yerel AI"dan çıkınca ve uygulama kapanınca bellekten boşaltılır. Oyunla birlikte kullanacaksanız 12 GB ekran kartında `gemma3:4b` daha uygun.
+- **Öğrenme:** güldüren cevapların havası daha sık seçilir, ters tepenler tekrarlanmaz. 
+- **Kalıcı konuşma geçmişi:** kiminle, ne zaman, hangi haritada ne konuşulduysa `conversations/tum_konusmalar.jsonl` dosyasında süresiz saklanır (yalnızca bu bilgisayarda). Panelde **👥 Ekip & tanıdıklar**'da bir isme basınca o kişiyle bütün konuşma görünür; **📄 Tüm konuşmaları aç** hepsini okunabilir dosya olarak açar. Kişiyi silince (×) konuşmaları da silinir.
+- **Geçmişi kullanma:** her maçtan sonra kişilerin kendileri hakkında söylediklerinden kısa notlar çıkarılır (yalnızca gerçekten söylenmiş sözden). Aynı kişiyle yeniden karşılaşınca notlar ve aynı konuda eskiden söyledikleri cevaba katılır; "beni hatırladın mı" sorusu da buradan cevaplanır. Bulut AI seçiliyse bu sözler cevap için o servise gönderilir.
+- "Yerel AI" seçiliyken model 10 dk bellekte tutulur (`local_ai_keep_alive`); "Yerel AI"dan çıkınca ve uygulama kapanınca bellekten boşaltılır. 
+- **Önce anlar, sonra cevaplar:** yerel modelde her cevap önce mesajın ne demek istediğini çıkarır; "f2 bas", "pingim 200", "1 dk geliyorum", "sesim geliyor mu" gibi oyuncu durumları ayrıca tanınır ve sesli konuşmada botun az önce söylediği söz hatırlanır.
 - LM Studio için sunucu adresi: `http://127.0.0.1:1234/v1`.
 
 ## API anahtarları
@@ -204,6 +208,10 @@ Ollama ya da LM Studio ile yapay zeka bilgisayarında çalışır; xAI/Gemini an
 - xAI: https://console.x.ai/team/default/api-keys
 - Gemini: https://aistudio.google.com/app/apikey
 - Ortam değişkeni olarak da verilebilir: `XAI_API_KEY`, `GEMINI_API_KEY`
+
+Kayıtlı anahtarı silmek için **⚙️ Ayarlar** → **Kayıtlı anahtarı sil** (alanı boş bırakmak anahtarı silmez).
+
+Panel yalnızca bu bilgisayardan ve kendi sayfasından kullanılabilir; tarayıcıda açık başka bir sitenin istekleri reddedilir.
 
 ## Test
 

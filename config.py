@@ -1,6 +1,8 @@
 import os
 import sys
 import json
+import threading
+import time
 from typing import Any, Dict
 from paths import app_dir
 from footstep_detector import DEFAULTS as FOOTSTEP_DEFAULTS
@@ -26,6 +28,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "local_ai_url": "http://127.0.0.1:11434/v1",
     "local_ai_model": "",
     "reply_mode": "most",             # most: gürültü/taktik/sus dışındaki mesajlara cevap · selective: yalnızca soru/istek/laf/selam/övgü
+    "local_ai_auto_light": True,      # ekran kartında yer azsa (oyun açıkken) kurulu hafif modele düş
     "local_ai_fallback": False,       # otomatik modda bulut çökerse yerel modele düş (model yüklenir: RAM/ekran kartı)
     "local_ai_keep_alive": 10,        # "Yerel AI" seçiliyken model kaç dakika bellekte kalsın
     "local_ai_device": "gpu",         # gpu: hafif modelle ~0,3 sn (önerilen) · cpu: ekran kartını hiç kullanmaz ama ~10 sn
@@ -67,6 +70,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "game_ptt_key": "v",
     "language_toggle_hotkey": "f7",
     "ai_language": "tr",
+    "auto_mode_enabled": True,        # canlı takip (sohbet, radar, takım sesi); mikrofon tuşu ayarından bağımsız
+    "setup_auto_keys": {},            # kurulumun seçtiği tuşlar: elle değiştirilen tuş ezilmesin
     "web_port": 8000,
     "active_game": "generic",
     "auto_switch_game": True,
@@ -109,42 +114,105 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 }
 
 _cache: Dict[str, Any] = {"mtime": None, "data": None}
+_lock = threading.RLock()   # oku-birleştir-yaz tek parça olmalı: eşzamanlı kayıtlar birbirinin ayarını siliyordu
+_ENV_KEYS = {"gemini_api_key": "GEMINI_API_KEY", "xai_api_key": "XAI_API_KEY"}
+
+
+def _parse(raw: bytes) -> Dict[str, Any]:
+    """Not Defteri BOM ya da ANSI (cp1254) kaydetmiş olabilir; ikisi de okunur."""
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1254")
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("ayar dosyası bir JSON nesnesi değil")
+    return data
+
+
+def _fits(value: Any, default: Any) -> bool:
+    if default is None:
+        return True
+    if isinstance(default, bool):
+        return isinstance(value, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if isinstance(default, (list, tuple)):
+        return isinstance(value, (list, tuple)) and (not default or all(_fits(v, default[0]) for v in value))
+    return isinstance(value, type(default))
+
+
+def _sane(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Elle bozulmuş tek bir değer paneli çökertmesin: tipi uymayan ayar varsayılana döner."""
+    out = {k: v for k, v in data.items() if k not in DEFAULT_CONFIG or _fits(v, DEFAULT_CONFIG[k])}
+    if "custom_phrases" in out:
+        out["custom_phrases"] = [p for p in out["custom_phrases"] if isinstance(p, str)]
+    return out
+
+
+def _read_disk() -> Dict[str, Any]:
+    """Diskteki ayarlar (değişmediyse önbellekten). Dosya bozuksa son sağlam hal kullanılır."""
+    with _lock:
+        try:
+            mtime = CONFIG_FILE.stat().st_mtime_ns
+        except OSError:
+            return {}
+        if _cache["mtime"] != mtime or _cache["data"] is None:
+            try:
+                _cache["data"] = _sane(_parse(CONFIG_FILE.read_bytes()))
+            except ValueError as e:
+                print(f"Ayar dosyası bozuk: {e}")
+                _keep_broken()
+                _cache["data"] = _cache["data"] or {}
+            except OSError as e:
+                print(f"Ayar dosyası okunamadı: {e}")
+                return _cache["data"] or {}
+            _cache["mtime"] = mtime
+        return _cache["data"]
+
+
+def _keep_broken() -> None:
+    """Üzerine yazılmadan önce bozuk dosyanın kopyası kalsın (içindeki anahtarlar kurtarılabilsin)."""
+    try:
+        raw = CONFIG_FILE.read_bytes()
+        if raw.strip():
+            CONFIG_FILE.with_name(f"config.bozuk-{time.strftime('%Y%m%d-%H%M%S')}.json").write_bytes(raw)
+    except OSError as e:
+        print(f"Bozuk ayar dosyası yedeklenemedi: {e}")
 
 
 def load_config() -> Dict[str, Any]:
     """Diskteki config.json (değişmediyse önbellekten; radar thread saniyede birçok kez çağırır)."""
     config = DEFAULT_CONFIG.copy()
-    try:
-        mtime = CONFIG_FILE.stat().st_mtime if CONFIG_FILE.exists() else None
-    except Exception:
-        mtime = None
-    if mtime is not None and _cache["mtime"] == mtime and _cache["data"] is not None:
-        config.update(_cache["data"])
-    elif CONFIG_FILE.exists():
-        try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
-                saved = json.load(f)
-                config.update(saved)
-                _cache["mtime"], _cache["data"] = mtime, saved
-        except Exception as e:
-            print(f"Ayar dosyası yüklenirken hata oluştu: {e}")
-    if os.getenv("GEMINI_API_KEY"):
-        config["gemini_api_key"] = os.getenv("GEMINI_API_KEY")
-    if os.getenv("XAI_API_KEY"):
-        config["xai_api_key"] = os.getenv("XAI_API_KEY")
+    config.update(_read_disk())
+    for key, env in _ENV_KEYS.items():
+        if os.getenv(env):
+            config[key] = os.getenv(env)
     return config
 
 
 def save_config(new_config: Dict[str, Any]) -> Dict[str, Any]:
-    config = load_config()
-    config.update(new_config)
-    try:
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump(config, f, indent=4, ensure_ascii=False)
-        _cache["mtime"] = None
-    except Exception as e:
-        print(f"Ayar dosyası kaydedilirken hata oluştu: {e}")
-    return config
+    with _lock:
+        disk = _read_disk()
+        config = {**DEFAULT_CONFIG, **disk, **new_config}
+        for key in _ENV_KEYS:   # ortam değişkenindeki anahtar diske düz metin yazılmasın
+            if key not in new_config:
+                config[key] = disk.get(key, "")
+        tmp = CONFIG_FILE.with_suffix(".tmp")
+        try:
+            tmp.write_text(json.dumps(config, indent=4, ensure_ascii=False), encoding="utf-8")
+            for attempt in range(20):
+                try:
+                    os.replace(tmp, CONFIG_FILE)   # yarım dosya hiç görünmez
+                    break
+                except PermissionError:   # Windows: başka bir süreç o an okuyor
+                    if attempt == 19:
+                        raise
+                    time.sleep(0.02)
+            _cache["mtime"] = None
+        except Exception as e:
+            print(f"Ayar dosyası kaydedilirken hata oluştu: {e}")
+        return {**load_config(), **new_config}
 
 
 def mask_secret(value: str) -> str:

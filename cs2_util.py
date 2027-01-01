@@ -7,26 +7,47 @@ import re
 import time
 from typing import List, Optional
 
+import player_names
+
+
+_ROLES = {"bot", "ai", "asistan", "assistant", "me", "you", "ben", "sen", "cevap", "cevabın", "yanıt", "reply", "answer", "response",
+          "ответ", "я", "ты", "system", "user", "oyuncu", "player", "teammate", "enemy", "takım arkadaşı", "rakip", "игрок"}
+_speakers: dict = {}   # sohbette görülen oyuncu adları (anahtar -> 1), en fazla 300
+
+
+def note_speaker(name: str) -> None:
+    """Gerçek oyuncu adı: "Ali: selam" gibi bir model cevabında yalnızca bilinen adlar önek sayılır."""
+    k = player_names.key(name)
+    if k and k not in _speakers:
+        if len(_speakers) >= 300:
+            _speakers.pop(next(iter(_speakers)))
+        _speakers[k] = 1
+
 
 def strip_name_prefix(text: str) -> str:
-    """Konuşanın ismini, takım etiketini ve konum ön ekini temizler."""
+    """Konuşanın ismini, takım etiketini ve konum ön ekini temizler.
+
+    Her "xxx:" önek değildir: "Saat 5:30", "Bomba kuruldu: A Site" ve "Plan şu: ..." olduğu gibi kalır.
+    """
     if not text:
         return ""
     cleaned = text.strip()
     for _ in range(3):
-        cleaned = re.sub(
-            r"^(?:\[[^\]]*\]\s*)?[a-zA-Z0-9_\-\.ğüşöçıİĞÜŞÖÇ\s]{1,30}\s*\([^)]*\)\s*:\s*",
-            "",
-            cleaned,
-        ).strip()
-        cleaned = re.sub(r"^\([^)]*\)\s*:\s*", "", cleaned).strip()
-        cleaned = re.sub(
-            r"^(?:\[[^\]]*\]\s*)?[a-zA-Z0-9_\-\.ğüşöçıİĞÜŞÖÇ\s]{1,30}:\s*",
-            "",
-            cleaned,
-        ).strip()
-        cleaned = cleaned.lstrip(" :;-\t\n\r\"'")
+        before = cleaned
+        cleaned = re.sub(r"^(?:\[[^\]]*\]\s*)?[^:()\n]{0,30}\([^)]*\)\s*:\s*", "", cleaned)   # "Ali (Mid): "
+        cleaned = re.sub(r"^\[[^\]]*\]\s*[^:\n]{1,30}:\s*", "", cleaned)                    # "[CT] Ali: "
+        m = re.match(r"^([^:\n]{1,30}):\s*", cleaned)
+        if m and (m.group(1).strip().lower() in _ROLES or player_names.key(m.group(1)) in _speakers):
+            cleaned = cleaned[m.end():]
+        cleaned = cleaned.strip().lstrip(" :;-\t\n\r\"'")
+        if cleaned == before:
+            break
     return cleaned or text
+
+
+def _safe_key(key: str) -> str:
+    """cfg'ye yazılan tuş adı: tırnak/noktalı virgülle konsol komutu sızamaz."""
+    return key if re.fullmatch(r"\w{1,12}", key or "") else "v"
 
 
 STEAM_ROOTS = [
@@ -193,7 +214,7 @@ def write_macro_cfgs(text_enabled: bool = True, bind_key: str = "v") -> None:
             "ai_say.cfg": ["Nice shot!", "GG WP", "Clean round boys!"],
         }
 
-        bind_cmd = f'bind "{bind_key}" "+voicerecord"; '
+        bind_cmd = f'bind "{_safe_key(bind_key)}" "+voicerecord"; '
         banter = bool(cfg.get("enemy_banter_enabled", True))
         for fname, phrase_list in pools.items():
             phrase = random.choice(phrase_list) if phrase_list else "Nice play!"
@@ -212,7 +233,7 @@ def write_action_cfg(action: str, text_enabled: bool, reply: str, bind_key: str 
     filename = ACTION_CFG.get(action)
     if not filename:
         return
-    bind_cmd = f'bind "{bind_key}" "+voicerecord"; '
+    bind_cmd = f'bind "{_safe_key(bind_key)}" "+voicerecord"; '
     say_cmd = "say_team" if action == "team" else "say"
     if reply and reply.strip():
         safe = clean_for_cfg(reply)

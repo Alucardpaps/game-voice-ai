@@ -1,6 +1,7 @@
 import os
 import asyncio
 import random
+import time
 from typing import List, Dict, Optional
 from google import genai
 from google.genai import types
@@ -14,17 +15,24 @@ XAI_DEFAULT_MODEL = "grok-2-latest"
 
 
 def strip_speaker_prefix(text: str) -> str:
-    if not text:
-        return ""
-    import re
-    cleaned = text.strip()
-    for _ in range(3):
-        cleaned = re.sub(r'^(?:\[[^\]]*\]\s*)?[a-zA-Z0-9_\-\.ğüşöçıİĞÜŞÖÇ\s]{1,30}\s*\([^)]*\)\s*:\s*', '', cleaned).strip()
-        cleaned = re.sub(r'^\([^)]*\)\s*:\s*', '', cleaned).strip()
-        cleaned = re.sub(r'^(?:\[[^\]]*\]\s*)?[a-zA-Z0-9_\-\.ğüşöçıİĞÜŞÖÇ\s]{1,30}:\s*', '', cleaned).strip()
-        cleaned = cleaned.lstrip(' :;-\t\n\r' + chr(34) + chr(39))
+    from cs2_util import strip_name_prefix
+    return strip_name_prefix(text)
 
-    return cleaned or text
+
+def _unwrap(text: str) -> str:
+    """Model düz cümle yerine JSON ya da "[kızgın] cümle" yazdıysa yalnızca söylenecek kısmı alır."""
+    import json
+    import re
+    t = re.sub(r"^```\w*\s*|\s*```$", "", text.strip()).strip()
+    if t.startswith("{"):
+        m = re.search(r'"(?:reply|cevap|answer|response|message|text)"\s*:\s*("(?:[^"\\]|\\.)*")', t)
+        if m:
+            try:
+                return str(json.loads(m.group(1))).strip()
+            except ValueError:
+                pass
+        return "" if re.match(r'\{\s*"', t) else t
+    return re.sub(r"^(?:\[[^\]:]{1,30}\]|\([^):]{1,30}\))\s+(?=\S)", "", t)
 
 
 def _looks_like_refusal(text: str) -> bool:
@@ -37,6 +45,22 @@ def _looks_like_refusal(text: str) -> bool:
     ))
 
 
+def _end_mark(text: str) -> str:
+    """Noktasız cümlenin sonu: soruysa "?", değilse "." (hep "!" eklenince sorular bağırır gibi okunuyordu)."""
+    import re
+    t = (text or "").lower().replace("’", "'")
+    last = re.split(r"[,;:.]", t)[-1].strip()
+    tr = (r"(?:^|\s)(?:m[ıiuü](?:y[ıiuü]z|s[ıiuü]n(?:[ıiuü]z)?|y[ıiuü]m)?)$|(?:^|\s)(?:ne|neden|niye|nas[ıi]l|nereli\w*|nere\w*|kim|kaç|hangi|neler)"
+          r"(?=\s|$)(?!\s*(?:güzel|iyi|demek kanka))|^(?:ya )?sen$|ne var ne yok")
+    en = (r"^(?:and |so |but )?(?:what|why|who|how|where|when|which|(?:are|is|do|does|did|can|could|will|would|should) (?:you|we|i|it|he|she|they|there|that|this|anyone))\b(?! (?:a|an) )|"
+          r"\b(?:you|right|okay|huh|(?:is|are|do|does|did|was|were|can|wo)n'?t (?:it|you|they|we|he|she|i))$")
+    ru = r"^(?:а |и )?(?:что|почему|кто|как|где|откуда|когда|сколько)(?=\s|$)|^а (?:ты|у тебя|сам\w*)"
+    if re.search(tr, last) or (re.search(en, last) and (len(last.split()) > 1 or last in ("you", "right", "huh", "okay"))
+                               and not re.search(r"\b(?:to|for|with|at|on|than|love|got|hear|see|thank|about) you$|^you$", last)) or re.search(ru, last):
+        return "?"
+    return "?" if last == "you" and "," in t else "."
+
+
 def _clean_reply(text: str, fallback: str = "") -> str:
     if not text:
         return fallback
@@ -46,7 +70,7 @@ def _clean_reply(text: str, fallback: str = "") -> str:
     text = re.sub(r"<think>[\s\S]*$", " ", text, flags=re.IGNORECASE).strip()
     if not text:
         return fallback
-    text = strip_speaker_prefix(text)
+    text = strip_speaker_prefix(_unwrap(strip_speaker_prefix(text)))
     clean = (text.replace("’", "'").replace("‘", "'")
              .replace("*", "").replace("\n", " ").strip())
     for q in "\"“”„«»`´":
@@ -78,18 +102,23 @@ def _clean_reply(text: str, fallback: str = "") -> str:
                 sub = sub.rsplit(",", 1)[0]
             clean = sub.strip() + "."
         elif not clean.endswith((".", "!", "?")):
-            clean = clean + "!"
+            clean = clean + _end_mark(clean)
 
     clean = re.sub(r'([.!?]){2,}$', r'\1', clean)
 
     # Cümle sonundaki asılı kalan bağlaçları/kelimeleri temizle (and, ve, ama, ile vb.)
     dangling = {"ve", "veya", "ile", "ama", "fakat", "çünkü", "ki", "de", "da", "diye", "için", "and", "or", "but", "with", "for", "и", "или", "но"}
-    term = clean[-1] if clean[-1] in ".!?" else "!"
+    term = clean[-1] if clean[-1] in ".!?" else "."
     words = clean.rstrip(".!?").split()
     while words and words[-1].lower() in dangling:
         words.pop()
     if words:
         clean = " ".join(words) + term
+    try:
+        import identity
+        clean = identity.drop_avoided(clean, load_config())
+    except Exception as e:
+        print(f"[!] Yasaklı kelime süzgeci çalışmadı: {e}")
 
     return strip_speaker_prefix(clean) or fallback
 
@@ -661,8 +690,18 @@ def unload_local_model(cfg=None) -> None:
         return
     try:
         requests.post(_ollama_root(cfg) + "/api/generate", json={"model": model, "keep_alive": 0}, timeout=5)
+        import local_model
+        light = local_model.in_use(_ollama_root(cfg))
+        if light not in ("", model):   # yer az diye hafif model yüklenmişse o da çıksın
+            requests.post(_ollama_root(cfg) + "/api/generate", json={"model": light, "keep_alive": 0}, timeout=5)
     except Exception:
         pass
+
+
+def active_local_model(cfg) -> str:
+    import local_model
+    import time as _t
+    return local_model.active(cfg, _ollama_root(cfg), in_game=_t.time() - _game_live_at < 120)
 
 
 def start_local_warmer(every: float = 60.0) -> None:
@@ -678,7 +717,7 @@ def start_local_warmer(every: float = 60.0) -> None:
 
     def _loop():
         import requests
-        was_local, last_model, last_ping = False, "", 0.0
+        was_local, last_model, last_use, last_ping = False, "", "", 0.0
         while True:
             try:
                 cfg = load_config()
@@ -686,11 +725,13 @@ def start_local_warmer(every: float = 60.0) -> None:
                 is_local = bool(model) and (cfg.get("ai_provider") or "auto").lower() == "local"
                 keep_min = int(cfg.get("local_ai_keep_alive", 10) or 10)
                 in_match = _t.time() - _game_live_at < 120 and _t.time() - last_ping > keep_min * 30
-                if is_local and (model != last_model or in_match):
+                use = active_local_model(cfg) if is_local else ""
+                if is_local and (use != last_use or model != last_model or in_match):
                     keep = f"{keep_min}m"
                     last_ping = _t.time()
                     requests.post(_ollama_root(cfg) + "/api/generate",
-                                  json={"model": model, "keep_alive": keep, "options": ollama_options(cfg, 1)}, timeout=120)
+                                  json={"model": use, "keep_alive": keep, "options": ollama_options(cfg, 1)}, timeout=120)
+                    last_use = use
                 elif was_local and not is_local:
                     unload_local_model({**cfg, "local_ai_model": last_model})  # "Yerel AI"dan çıkıldı: belleği boşalt
                 was_local, last_model = is_local, (model if is_local else "")
@@ -742,7 +783,13 @@ class AIBrain:
         provider = self.active_provider()
         if provider == "offline":
             return {"ok": "", "provider": "offline",
-                    "error": "Kayıtlı geçerli bir xAI/Gemini anahtarı ya da seçili yerel model yok."}
+                    "error": {"offline": "Sağlayıcı \"Çevrimdışı\" seçili: hazır cümlelerle çalışır, test edilecek bağlantı yok.",
+                              "local": "Yerel AI seçili ama model seçilmemiş. Listeden bir model seçip Kaydet'e basın."}.get(
+                        (load_config().get("ai_provider") or "auto").lower(),
+                        "Kayıtlı geçerli bir xAI/Gemini anahtarı ya da seçili yerel model yok.")}
+        key = {"xai": self.xai_key, "gemini": self._gemini_key_used or ""}.get(provider, "")
+        if not key.isascii():
+            return {"ok": "", "provider": provider, "error": "Anahtarda Türkçe ya da özel karakter var; yanlış kopyalanmış olabilir. Yeniden yapıştırın."}
         try:
             if provider == "local":
                 text = await asyncio.to_thread(self._local_complete_sync, "Reply with: ok", "ping", 5, False)
@@ -790,22 +837,28 @@ class AIBrain:
     def _local_complete_sync(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
         """Yerel AI. Ollama ise kendi /api/chat arayüzü (ekran kartı/işlemci, bağlam, iş parçacığı seçenekleri
         geçirilebiliyor); değilse OpenAI uyumlu /v1 (LM Studio vb.). İnternet ve anahtar gerekmez."""
-        from openai import OpenAI
-        lc = self._local_cfg()
-        if not lc["model"]:
-            raise RuntimeError("Yerel AI modeli seçilmedi (Ayarlar → Yerel model)")
         messages = [{"role": "system", "content": system_prompt}]
         if use_history:
             for msg in self.history[-4:]:
                 messages.append({"role": "assistant" if msg["role"] == "model" else "user", "content": msg["parts"][0]})
         messages.append({"role": "user", "content": user_prompt})
+        return self._local_chat(messages, max_tokens)
+
+    def _local_chat(self, messages: list, max_tokens: int, temperature: Optional[float] = None) -> str:
+        from openai import OpenAI
+        lc = self._local_cfg()
+        if not lc["model"]:
+            raise RuntimeError("Yerel AI modeli seçilmedi (Ayarlar → Yerel model)")
         cfg = load_config()
         if self._is_ollama(lc["url"]):
             import requests
             r = requests.post(_ollama_root(cfg) + "/api/chat", timeout=120, json={
-                "model": lc["model"], "messages": messages, "stream": False,
+                "model": active_local_model(cfg), "messages": messages, "stream": False,
+                # yeni nesil modeller (Gemma 4, Qwen 3) önce uzun uzun düşünmesin; eski modellerde etkisiz
+                "think": False,
                 "keep_alive": f"{int(cfg.get('local_ai_keep_alive', 10) or 10)}m",
-                "options": ollama_options(cfg, max(32, max_tokens)),
+                "options": {**ollama_options(cfg, max(32, max_tokens)),
+                            **({"temperature": temperature} if temperature is not None else {})},
             })
             r.raise_for_status()
             return ((r.json().get("message") or {}).get("content") or "").strip()
@@ -815,7 +868,7 @@ class AIBrain:
             self._local_client = OpenAI(api_key="local", base_url=lc["url"], timeout=120.0, max_retries=0)
             self._local_client_url = lc["url"]
         resp = self._local_client.chat.completions.create(
-            model=lc["model"], messages=messages, temperature=0.85, max_tokens=max(48, max_tokens),
+            model=lc["model"], messages=messages, temperature=temperature or 0.85, max_tokens=max(48, max_tokens),
         )
         return (resp.choices[0].message.content or "").strip()
 
@@ -863,13 +916,104 @@ class AIBrain:
         del _chosen_replies[:-8]
         return best
 
+    async def extract(self, system_prompt: str, user_prompt: str) -> Optional[str]:
+        """Sohbet dışı bilgi çıkarma (kişi notları): karakter, hava ve cümle kısaltma uygulanmaz. None = AI'ye ulaşılamadı."""
+        order = {"local": ["local"], "gemini": ["gemini"], "xai": ["xai"]}.get(self.active_provider(), [])
+        for name in order:
+            try:
+                if name == "local":
+                    return await asyncio.to_thread(self._local_chat, [{"role": "system", "content": system_prompt},
+                                                                      {"role": "user", "content": user_prompt}], 400, 0.1)
+                fn = self._xai_complete_sync if name == "xai" else self._gemini_complete_sync
+                return await asyncio.to_thread(fn, system_prompt, user_prompt, 400, False)
+            except Exception as e:
+                print(f"[!] Kişi notu çıkarılamadı ({name}): {e}")
+        return None
+
+    async def converse(self, msg: str, lang: str, *, persona: str = "", max_tokens: int = 60, styled: bool = True, **info) -> str:
+        """Yerel AI ile sohbet cevabı: dialogue.py'deki kısa istem + "önce anla, sonra cevapla" biçimi.
+
+        info: who/voice/last_bot/before/mood/facts/extra (bkz. dialogue.build_messages). Boş = uygun cevap çıkmadı.
+        """
+        try:
+            return await asyncio.to_thread(self._converse_sync, msg, lang, persona, max_tokens, styled, info)
+        except Exception as e:
+            print(f"[!] local API hatası: {e}")
+            return ""
+
+    def _converse_sync(self, msg: str, lang: str, persona: str, max_tokens: int, styled: bool, info: Dict) -> str:
+        import time as _t
+
+        import cs2_context
+        import dialogue
+        import identity
+        from conversation_log import log
+        cfg = load_config()
+        custom = (cfg.get("custom_persona_prompt") or "") if persona == "custom" else ""
+        limit = max(1, min(4, int(cfg.get("local_ai_candidates", 3) or 1)))
+        recent = (identity.recent() + list(self._recent_replies)[-10:] + _chosen_replies + log.bad_replies()
+                  + dialogue.shot_replies(lang) + dialogue.persona_examples(persona, lang))
+        best, best_score, best_angle, start = "", -99.0, "", _t.monotonic()
+        known = dialogue.situation(msg)
+        for i in range(0 if known == "mic_check" else limit):   # sesi duyup duymadığımız bir bilgi: modele bırakılmaz
+            t0 = _t.monotonic()
+            angle = pick_angle(lang) if styled and not known else ""
+            messages = dialogue.build_messages(lang, msg, persona=persona, custom=custom,
+                                               angle=angle_line(angle, lang) if angle else "", **info)
+            try:
+                meaning, raw = dialogue.split_reply(self._local_chat(messages, max_tokens, temperature=0.5 + 0.2 * i))
+            except Exception:
+                if best:
+                    break
+                raise
+            text = _clean_reply(raw)
+            score = reply_score(text, recent, lang)
+            if text and (cs2_context.echoes(text, msg) or cs2_context.contains_slur(text)):
+                score -= 3.0
+            if score > best_score:
+                best, best_score, best_angle = text, score, angle
+            if best_score >= -0.1:
+                break
+            took = _t.monotonic() - t0
+            if _t.monotonic() - start + took > LOCAL_REPLY_BUDGET:
+                break
+        if best_score <= -2.5 or (known and best_score < -0.8):
+            # bilinen durumda kötü bir AI cevabındansa elle yazılmış olan
+            pool = dialogue.situation_lines.lines(known, lang, bool(info.get("voice")))
+            fresh = [p for p in pool if p not in recent] or pool
+            if not fresh:
+                return ""
+            best, best_angle = random.choice(fresh), ""
+        if best_angle:
+            _remember_angle(best, best_angle)
+        identity.note_reply(best)
+        _chosen_replies.append(best)
+        del _chosen_replies[:-8]
+        return best
+
     async def reply_foreign(self, text: str, their: str, *, sender: str = "", facts: str = "", persona: str = "",
                             flame: bool = False, friend: bool = False, voice: bool = False, history=None,
-                            attitude: str = "") -> str:
+                            attitude: str = "", public: bool = False) -> str:
         """Başka dilde yazan/konuşan oyuncuya onun dilinde kısa cevap. AI yoksa ya da dil tutmazsa boş."""
         import languages
         if self.active_provider() == "offline":
             return ""
+        import dialogue
+        if self.active_provider() == "local" and their in languages.OWN_LANGS:
+            lines = list(history or [])
+            mine = lines[-1][1] if lines and lines[-1][0] == "me" else ""
+            people_attitude = memory = ""
+            if sender:
+                from people_memory import people
+                people_attitude = people.attitude_prompt(sender, their)
+                memory = people.remembered(sender, text, their, dialogue.situation(text) == "remember", public=public)
+            own = (dialogue.same_language([mine], their) or [""])[0] if mine else ""
+            reply = await self.converse(text, their, persona=persona, who="friend" if friend else "enemy" if flame else "team",
+                                        voice=voice, last_bot=own, mood=people_attitude, styled=flame, memory=memory)
+            return "" if languages.wrong_language(reply, their) else reply
+        meaning = dialogue.note(dialogue.situation(text), "en")
+        if meaning:
+            facts = f"{facts}; {meaning}" if facts else meaning
         cfg = load_config()
         character = ""
         if persona == "custom":
@@ -1019,7 +1163,7 @@ class AIBrain:
         return f"\n\nAşağıdaki son cevapları TEKRARLAMA veya yeniden ifade etme (tamamen farklı bir şey söyle): [{avoid_list}]"
 
     def _xai_complete_sync(self, system_prompt: str, user_prompt: str, max_tokens: int = 70, use_history: bool = True) -> str:
-        from openai import OpenAI
+        from openai import APIConnectionError, OpenAI
 
         config = load_config()
         configured_model = (config.get("xai_model") or "").strip()
@@ -1045,9 +1189,12 @@ class AIBrain:
                 messages.append({"role": role, "content": msg["parts"][0]})
         messages.append({"role": "user", "content": user_prompt})
         last_ex = None
+        deadline = time.monotonic() + 8.0
         for model in candidate_models:
             if not model:
                 continue
+            if last_ex is not None and time.monotonic() > deadline - 1.0:
+                break
             try:
                 resp = client.chat.completions.create(
                     model=model,
@@ -1061,6 +1208,8 @@ class AIBrain:
                     return text
             except Exception as e:
                 last_ex = e
+                if isinstance(e, APIConnectionError):
+                    break   # zaman aşımı/bağlantı yok: diğer modeller de aynı sunucuda, 6 kez beklenmesin
                 continue
         if last_ex:
             raise last_ex
@@ -1098,7 +1247,10 @@ class AIBrain:
                 threshold=types.HarmBlockThreshold.BLOCK_NONE,
             ),
         ]
+        deadline = time.monotonic() + 8.0
         for model_name in candidate_models:
+            if last_ex is not None and time.monotonic() > deadline - 1.0:
+                break
             try:
                 response = self.client.models.generate_content(
                     model=model_name,
@@ -1257,7 +1409,8 @@ class AIBrain:
             reply = fallback or (
                 "Tam duyamadım, ne dedin?" if lang == "tr" else ("Не расслышал, повтори?" if lang == "ru" else "Didn't catch that, say it again?")
             )
-        rem_user = (user_text if remember_as is None else remember_as) if use_history or remember_as is not None else ""
+        # Geçmişsiz istenen cevap (oyundaki yabancıların sözü) panel sohbetinin geçmişine de yazılmaz
+        rem_user = (user_text if remember_as is None else remember_as) if use_history else ""
         return self._remember(rem_user, reply)
 
     def clear_history(self):
@@ -1351,13 +1504,23 @@ class AIBrain:
             system += "\n\nKRİTİK: SADECE Türkçe yanıt ver. İngilizce veya Rusça kelime KULLANMA."
 
         # +18 Sert/Filtresiz Oyun Jargonu Direktifi
-        if cat in ("roast", "grok"):
+        import tone as tone_mod
+        soft = tone_mod.spice_for(config) == "soft"
+        if cat in ("roast", "grok") and soft:
+            from cs2_context import SPICE_RULES
+            system += "\n" + SPICE_RULES["soft"].get(lang, SPICE_RULES["soft"]["en"])   # "yumuşak" ayarı kısayolda da geçerli
+        elif cat in ("roast", "grok"):
             if lang == "tr":
                 system += "\nÜSLUP: Tamamen filtresiz, aşırı sert, +18 küfürlü ve acımasız rekabetçi oyuncu jargonu kullan. Karşıdakini yerin dibine sok."
             elif lang == "ru":
                 system += "\nСТИЛЬ: Полностью без цензуры, максимально жёсткий, токсичный геймерский роуст 18+, разнеси его в пух и прах."
             else:
                 system += "\nSTYLE: Completely unfiltered, savage, ruthless, +18 toxic gamer roasts and aggressive trash talk."
+
+        if cat in ("roast", "grok"):
+            system += {"tr": "\nIrk, din, aile, cinsiyet, yönelim ve engellilik hakareti KESİNLİKLE yasak.",
+                       "ru": "\nСТРОГО запрещены оскорбления по расе, вере, семье, полу, ориентации и инвалидности."}.get(
+                lang, "\nNEVER insult race, religion, family, gender, orientation or disability.")
 
         # Seçili konuşma teması (Hamamböceği, Tony Stark vb.) makrolara da karakter versin
         persona = (config.get("selected_persona") or "argo").lower()
@@ -1383,6 +1546,8 @@ class AIBrain:
             large_pool = MACRO_POOL.get(cat, {}).get(lang) or MACRO_POOL.get("roast", {}).get(lang, [])
         except Exception:
             large_pool = None
+        if profile is not None and not is_tactical_fps(profile) and game_pool:
+            large_pool = list(game_pool)   # ortak havuz CS2 ağırlıklı: LoL/Dota'da oyunun kendi cümleleri
         target_pool = persona_pool if persona_pool else (large_pool if large_pool else fallbacks_dict.get(cat, fallbacks_dict["roast"]))
 
         if self.active_provider() == "offline":

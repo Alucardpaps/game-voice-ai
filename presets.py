@@ -34,7 +34,7 @@ PRESETS: Dict[str, Dict[str, Any]] = {
     },
 }
 
-ALIASES = {"rekabetçi": "rekabetci", "competitive": "rekabetci", "ciddi": "rekabetci", "eğlence": "eglence",
+ALIASES = {"rekabetçi": "rekabetci", "rekabet": "rekabetci", "competitive": "rekabetci", "ciddi": "rekabetci", "eğlence": "eglence",
            "fun": "eglence", "komik": "eglence", "toxic": "sert", "harsh": "sert", "quiet": "sessiz", "silent": "sessiz"}
 
 

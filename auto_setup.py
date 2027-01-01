@@ -19,7 +19,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
-from config import FRESH_INSTALL, load_config, save_config
+from config import DEFAULT_CONFIG, FRESH_INSTALL, load_config, save_config
 
 _lock = threading.Lock()
 last_report: Dict[str, Any] = {}
@@ -67,7 +67,7 @@ def _game_step(bot) -> Dict[str, Any]:
     running = snap.get("running")
     active = cfg.get("active_game") or "generic"
     pick = None
-    if running and running != active:
+    if running and running != active and (active == "generic" or cfg.get("auto_switch_game", True)):
         pick = running
     elif active == "generic":
         if any(g["id"] == "cs2" for g in installed):
@@ -119,21 +119,28 @@ def _cs2_keys_step() -> Optional[Dict[str, Any]]:
     binds = read_cs2_binds()
     updates: Dict[str, Any] = {}
     notes = []
+    auto = dict(cfg.get("setup_auto_keys") or {})
+
+    def _may_set(key: str) -> bool:
+        """Kullanıcının elle seçtiği tuş korunur; yalnızca varsayılan ya da kurulumun kendi seçtiği değişir."""
+        return cfg.get(key) in (DEFAULT_CONFIG[key], auto.get(key), "", None)
+
     ptt = binds.get("+voicerecord", "")
     if ptt and _KEY_OK.match(ptt):
-        if cfg.get("game_ptt_key") != ptt:
+        if cfg.get("game_ptt_key") != ptt and _may_set("game_ptt_key"):
             updates["game_ptt_key"] = ptt
-        notes.append(f"bas-konuş: {ptt.upper()}")
+        notes.append(f"bas-konuş: {str(updates.get('game_ptt_key', cfg.get('game_ptt_key'))).upper()}")
     else:
         notes.append(f"bas-konuş: {str(cfg.get('game_ptt_key', 'v')).upper()} (CS2'de bulunamadı, değiştirilmedi)")
     chat = binds.get("messagemode", "")
     if chat and _KEY_OK.match(chat):
-        if cfg.get("game_chat_key") != chat:
+        if cfg.get("game_chat_key") != chat and _may_set("game_chat_key"):
             updates["game_chat_key"] = chat
-        notes.append(f"sohbet: {chat.upper()}")
+        notes.append(f"sohbet: {str(updates.get('game_chat_key', cfg.get('game_chat_key'))).upper()}")
     else:
         notes.append(f"sohbet: {str(cfg.get('game_chat_key', 'y')).upper()}")
     if updates:
+        updates["setup_auto_keys"] = {**auto, **updates}
         save_config(updates)
     return _step("cs2_keys", "CS2 tuşları", True, " · ".join(notes))
 
@@ -176,7 +183,8 @@ def _language_step(first_run: bool) -> Dict[str, Any]:
 
 
 # --------------------------------------------------------------------- yapay zeka
-_LIGHT = ("1b", "1.5b", "2b", "3b", "mini", "small", "tiny", "phi")
+_LIGHT = re.compile(r"[:\-_](?:0\.\d+|1|1\.\d+|2|3|4)b(?![a-z0-9])|mini|small|tiny|phi", re.I)   # "32b" hafif sayılmasın
+_NOT_CHAT = re.compile(r"embed|bge-|rerank|whisper", re.I)
 
 
 def _ai_step() -> Dict[str, Any]:
@@ -193,11 +201,12 @@ def _ai_step() -> Dict[str, Any]:
     try:
         r = requests.get(base + "/models", timeout=2)
         r.raise_for_status()
-        models = sorted(m.get("id", "") for m in r.json().get("data", []) if m.get("id"))
+        models = sorted(m.get("id", "") for m in r.json().get("data", []) if m.get("id") and not _NOT_CHAT.search(m["id"]))
     except Exception:
         pass
     if models:
-        light = [m for m in models if any(t in m.lower() for t in _LIGHT)]
+        from local_model import RECOMMENDED
+        light = [m for m in models if m == RECOMMENDED] or [m for m in models if _LIGHT.search(m)]
         model = (light or models)[0]
         save_config({"ai_provider": "local", "local_ai_model": model})
         return _step("ai", "Yapay zeka", True, f"Bilgisayardaki yerel AI bulundu ve seçildi: {model}")
